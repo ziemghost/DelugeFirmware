@@ -81,6 +81,9 @@ alignas(8) PLACE_SDRAM_BSS uint8_t sawStorage[sizeof(rosic::MipMappedWaveTable)]
 alignas(8) PLACE_SDRAM_BSS uint8_t squareStorage[sizeof(rosic::MipMappedWaveTable)];
 rosic::MipMappedWaveTable* sawTable = nullptr;
 rosic::MipMappedWaveTable* squareTable = nullptr;
+// The last attempt ran out of memory: notes don't retry it (that's some ms of work in the audio routine each time);
+// setting up or loading a TB-303 sound does
+bool tablesFailed = false;
 
 PLACE_SDRAM_BSS Voice pool[kPoolSize];
 bool poolUsed[kPoolSize];
@@ -154,16 +157,22 @@ void ensureTables() {
 	}
 	// The tables' FFT helpers allocate their work buffers (about 64 kB each); if memory runs out, the engine stays
 	// silent (and this is tried again next time) rather than the exception ending the firmware
+	rosic::MipMappedWaveTable* saw = nullptr;
 	try {
-		auto* saw = new (sawStorage) rosic::MipMappedWaveTable();
+		saw = new (sawStorage) rosic::MipMappedWaveTable();
 		saw->setWaveform(rosic::MipMappedWaveTable::SAW303);
 		auto* square = new (squareStorage) rosic::MipMappedWaveTable();
 		square->setWaveform(rosic::MipMappedWaveTable::SQUARE303);
 		sawTable = saw;
 		squareTable = square;
+		tablesFailed = false;
 	} catch (...) {
+		if (saw != nullptr) {
+			saw->~MipMappedWaveTable(); // frees its FFT buffers
+		}
 		sawTable = nullptr;
 		squareTable = nullptr;
+		tablesFailed = true;
 	}
 }
 
@@ -265,7 +274,9 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 	}
 
 	if (pending_ == Pending::TRIGGER) {
-		ensureTables(); // normally done already, when the sound was set up
+		if (!tablesFailed) {
+			ensureTables(); // normally done already, when the sound was set up
+		}
 		if (sawTable == nullptr) {
 			// Out of memory for the tables: nothing to play
 			pending_ = Pending::NONE;
