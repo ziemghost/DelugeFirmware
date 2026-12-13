@@ -59,6 +59,8 @@ file(GLOB_RECURSE deluge_SOURCES
         ../../src/deluge/model/sync.cpp
         # For chord tests
         ../../src/deluge/gui/ui/keyboard/chords.cpp
+        # For chord recognition tests
+        ../../src/deluge/model/scale/chord_detect.cpp
         # For clock output scheduler tests
         ../../src/deluge/playback/clock_output_scheduler.cpp
         # For name comparison / default naming tests
@@ -100,6 +102,7 @@ add_executable(UnitTests
         midi_queue_tests.cpp
         fast_pythag_tests.cpp
         tick_interpolation_tests.cpp
+        chord_detect_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

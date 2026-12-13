@@ -69,6 +69,7 @@
 #include "model/note/copied_note_row.h"
 #include "model/note/note.h"
 #include "model/note/note_row.h"
+#include "model/scale/chord_detect.h"
 #include "model/scale/utils.h"
 #include "model/settings/runtime_feature_settings.h"
 #include "model/song/song.h"
@@ -2646,6 +2647,10 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 					mpeRecordLastUpdateTime = AudioEngine::audioSampleTimer;
 
 					reassessAuditionStatus(yDisplay);
+
+					if (squareType == SQUARE_NEW_NOTE && instrument->type != OutputType::KIT) {
+						displayChordAtPos(lastNote->pos);
+					}
 
 					noteRow->getRowSquareInfo(effectiveLength, gridSquareInfo[yDisplay]);
 				}
@@ -5880,6 +5885,47 @@ void InstrumentClipView::drawNoteCode(uint8_t yDisplay) {
 		if (thisKit->selectedDrum != nullptr) {
 			drawDrumName(thisKit->selectedDrum);
 		}
+	}
+}
+
+void InstrumentClipView::displayChordAtPos(int32_t pos) {
+	if (!display->haveOLED()) {
+		return;
+	}
+	InstrumentClip* clip = getCurrentInstrumentClip();
+	if (clip->output->type == OutputType::KIT) {
+		return;
+	}
+
+	// The notes sounding at pos: the ones starting there and the ones held over it, on every unmuted row
+	constexpr size_t kMaxChordNotes = 32;
+	int32_t noteCodes[kMaxChordNotes];
+	size_t count = 0;
+	for (int32_t r = 0; r < clip->noteRows.getNumElements() && count < kMaxChordNotes; r++) {
+		NoteRow* row = clip->noteRows.getElement(r);
+		if (row->muted) {
+			continue;
+		}
+		int32_t rowLength = row->loopLengthIfIndependent ? row->loopLengthIfIndependent : clip->loopLength;
+		if (rowLength <= 0) {
+			continue;
+		}
+		int32_t rowPos = pos % rowLength;
+		for (int32_t n = 0; n < row->notes.getNumElements(); n++) {
+			Note* note = row->notes.getElement(n);
+			int32_t end = note->pos + note->getLength();
+			// a note whose tail wraps past the loop end also sounds at the start
+			if ((note->pos <= rowPos && rowPos < end) || (end > rowLength && rowPos < end - rowLength)) {
+				noteCodes[count++] = row->getNoteCode();
+				break;
+			}
+		}
+	}
+
+	char chordName[deluge::chord_detect::kMaxChordNameLength];
+	const MusicalKey* key = clip->isScaleModeClip() ? &currentSong->key : nullptr;
+	if (deluge::chord_detect::nameChord(noteCodes, count, key, chordName, sizeof(chordName))) {
+		display->popupTextTemporary(chordName);
 	}
 }
 
