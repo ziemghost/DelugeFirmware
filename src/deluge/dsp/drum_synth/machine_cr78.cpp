@@ -24,7 +24,8 @@
 //  - Tune, Decay (and Snappy on the snare, Rate on the guiro) are exposed, mapped over CW-78's pot
 //    ranges with CW-78's default at the knob's centre; the open hat (HO) is the hi-hat lane with a
 //    longer default decay;
-//  - in cw78/cr78_circuit.h, the one-pole filters' set() keeps their state (live Tune would click);
+//  - in cw78/cr78_circuit.h, the one-pole filters' set() keeps their state (live Tune would click), and
+//    the oscillators' phase wraps even when they run above the sample rate (very high notes);
 //  - the played note scales Tune;
 //  - knobs and pitch act on a drum that's still ringing, as the trimmers do on the hardware (CW-78 sets
 //    them at the hit);

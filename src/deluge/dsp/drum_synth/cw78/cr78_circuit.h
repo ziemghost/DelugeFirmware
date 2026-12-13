@@ -351,7 +351,7 @@ public:
     double process()
     {
         p_ += inc_;
-        if(p_ >= 1.0) p_ -= 1.0;
+        if(p_ >= 1.0) p_ -= floor(p_);   /* Deluge port: also wraps above sr */
         return p_ < 0.5 ? 1.0 : -1.0;
     }
     void setPhase(const double _p) { p_ = _p; }
@@ -379,7 +379,7 @@ public:
     double process()
     {
         p_ += inc_;
-        if(p_ >= 1.0) p_ -= 1.0;
+        if(p_ >= 1.0) p_ -= floor(p_);   /* Deluge port: also wraps above sr */
         const int half = p_ < 0.5 ? 0 : 1;
         const double e = half != last_ ? (half ? 1.0 : -0.85) : 0.0;
         last_ = half;
