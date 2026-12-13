@@ -1086,6 +1086,9 @@ ramError:
 }
 
 void InstrumentClipView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
+	if (on) {
+		kitButtonPressPending = false; // KIT + knob press is a combo, not a hold
+	}
 
 	// If they want to copy or paste automation...
 	if (Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
@@ -6880,6 +6883,7 @@ void InstrumentClipView::rotateNoteRowHorizontally(int32_t offset) {
 }
 
 void InstrumentClipView::tempoEncoderAction(int8_t offset, bool encoderButtonPressed, bool shiftButtonPressed) {
+	kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 	exitedShortcutOverview = true;
 	auto quantizeType = encoderButtonPressed ? NudgeMode::QUANTIZE_ALL : NudgeMode::QUANTIZE;
 	if (isUIModeActive(UI_MODE_QUANTIZE)) {

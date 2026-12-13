@@ -99,7 +99,9 @@ void Voice::setAsUnassigned(ModelStackWithSoundFlags* modelStack, bool deletingS
 
 void Voice::unassignStuff(bool deletingSong) {
 	for (int32_t s = 0; s < kNumSources; s++) {
-		for (int32_t u = 0; u < this->sound.numUnison; u++) {
+		// All parts, not just numUnison: if unison was lowered while this voice played, the parts above the new
+		// count can still hold a DX7 or TR-808 engine voice, which must go back to its pool. Idle parts hold nothing
+		for (int32_t u = 0; u < kMaxNumVoicesUnison; u++) {
 			unisonParts[u].sources[s].unassign(deletingSong);
 		}
 	}

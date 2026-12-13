@@ -60,7 +60,7 @@ float unit(int32_t finalValue) {
 	return constrain(static_cast<float>(finalValue) * (1.0f / 2147483648.0f) + 0.5f, 0.0f, 1.0f);
 }
 
-// A pulse width param's final value (0 to about 2^30 across the knob, centre 2^29) as 0-1
+// A pulse width param's final value (0 to about 2^30 across the knob, centre 2^29, from a stored 2^30) as 0-1
 [[maybe_unused]] float unitUnipolar(int32_t finalValue) {
 	return constrain(static_cast<float>(finalValue) * (1.0f / 1073741824.0f), 0.0f, 1.0f);
 }
