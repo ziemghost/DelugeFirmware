@@ -36,11 +36,15 @@ class Cr78Voice {
 public:
 	/// knobs are 0-1 with 0.5 the CW-78 default. pitchRatio scales the voice's tuning.
 	void trigger(Cr78 voice, float velocity, float pitchRatio, const float knobs[3]);
+	/// Applies knob and pitch changes to the sounding drum, as turning the knobs on the machine does
+	void update(const float knobs[3], float pitchRatio);
 	/// Writes n mono samples, about +-1 full scale
 	void render(float* out, size_t n);
 
 private:
 	Cr78 voice_;
+	float knobs_[3];
+	float pitchRatio_;
 	float gain_;
 	alignas(8) uint8_t state_[320];
 };

@@ -295,10 +295,12 @@ bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int
 	const float r = pitchRatio;
 	const Machine machine = machineOf(model_);
 
-	// The 909 and CR-78 voices read their knobs when hit, as their models do
+	// The 909 and CR-78 voices start here, where the knobs' values are known; after that their knobs and
+	// pitch act on the ringing drum, chunk by chunk, as on the hardware
+	const float p2 = unitUnipolar(params[2]);
 	if (machine != Machine::TR808 && trigger_) {
 		trigger_ = false;
-		const float knobs[3] = {unit(params[0]), unit(params[1]), unitUnipolar(params[2])};
+		const float knobs[3] = {unit(params[0]), unit(params[1]), p2};
 		if (machine == Machine::TR909) {
 			new (state_) Tr909Voice();
 			reinterpret_cast<Tr909Voice*>(state_)->trigger(as909(model_), accent_, r, knobs);
@@ -330,11 +332,14 @@ bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int
 		const float p0 = p0Start + (p0Target - p0Start) * t;
 		const float p1 = p1Start + (p1Target - p1Start) * t;
 		float gain;
+		const float knobs[3] = {p0, p1, p2};
 		if (machine == Machine::TR909) {
+			reinterpret_cast<Tr909Voice*>(state_)->update(knobs, r);
 			reinterpret_cast<Tr909Voice*>(state_)->render(buffer, n);
 			gain = k909Gain * kMasterGain;
 		}
 		else if (machine == Machine::CR78) {
+			reinterpret_cast<Cr78Voice*>(state_)->update(knobs, r);
 			reinterpret_cast<Cr78Voice*>(state_)->render(buffer, n);
 			gain = k78Gain * kMasterGain;
 		}

@@ -25,13 +25,14 @@ DrumEngineSelector drumEngineSelector{};
 
 std::span<char const*> DrumEngineSelector::getOptions() {
 	using namespace deluge::dsp::drum_synth;
-	static char const* options[kNumMachines] = {machineName(Machine::TR808), machineName(Machine::TR909),
-	                                            machineName(Machine::CR78)};
-	return {options, kNumMachines};
+	// "Stock" first: a normal new kit, as pressing KIT gives
+	static char const* options[kNumMachines + 1] = {"Stock", machineName(Machine::TR808), machineName(Machine::TR909),
+	                                                machineName(Machine::CR78)};
+	return {options, kNumMachines + 1};
 }
 
 bool DrumEngineSelector::acceptCurrentOption() {
-	int32_t machine = currentOption;
+	int32_t machine = currentOption - 1; // -1 for "Stock"
 	close();
 	instrumentClipView.createNewInstrument(OutputType::KIT, false, machine);
 	return true;

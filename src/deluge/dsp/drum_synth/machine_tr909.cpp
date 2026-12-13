@@ -24,8 +24,9 @@
 //  - each voice has its own noise source instead of one shared by the kit;
 //  - only the 909's panel knobs (and 9W9's Tune/Tail on the clap and Tune on the rim) are exposed,
 //    each mapped over 9W9's pot range with 9W9's default at the knob's centre;
-//  - the played note scales the voice's frequencies at the hit (the BD's swept base and sweep height,
-//    the other voices' Tune);
+//  - the played note scales the voice's frequencies (the BD's swept base and sweep height, the other
+//    voices' Tune);
+//  - knobs and pitch act on a drum that's still ringing, as on the hardware (9W9 reads most at the hit);
 //  - velocity drives 9W9's accent at Velocity = full; level, drive, distortion, sends, master stages
 //    and the hat/cymbal sampler are left to the Deluge.
 // Not the original 9W9, and not made or endorsed by A Thousand Details.
@@ -102,6 +103,30 @@ constexpr TomSetup kToms[3] = {
     {110.0f, 132.0f, 170.0f, 60.0f, 1100.0f, 2000.0f, 160.0f},
 };
 
+// An exponential ramp in progress, given a new length: it carries on from where it is, at the new rate
+void retimeExp(wa_param_t* p, double newSamples) {
+	if (p->type != WA_SEG_EXPONENTIAL || newSamples < 1.0) {
+		return;
+	}
+	const double along = p->t0 / p->t1;
+	p->t1 = newSamples;
+	p->t0 = along * newSamples;
+	p->mul = pow(static_cast<double>(p->v1) / static_cast<double>(p->v0), 1.0 / newSamples);
+}
+
+// Samples an exponential ramp still has to run (0 if it isn't running)
+double remainingExp(const wa_param_t* p) {
+	return p->type == WA_SEG_EXPONENTIAL ? p->t1 - p->t0 : 0.0;
+}
+
+// A frequency param (constant or ramping) scaled by k
+void scaleParam(wa_param_t* p, float k) {
+	p->value *= k;
+	p->v0 *= k;
+	p->v1 *= k;
+	p->cur *= k;
+}
+
 } // namespace tr909_detail
 
 size_t tr909NumKnobs(Tr909 voice) {
@@ -117,6 +142,10 @@ const char* tr909KnobName(Tr909 voice, size_t knob) {
 void Tr909Voice::trigger(Tr909 voice, float velocity, float pitchRatio, const float knobs[3]) {
 	using namespace tr909_detail;
 	voice_ = voice;
+	knobs_[0] = knobs[0];
+	knobs_[1] = knobs[1];
+	knobs_[2] = knobs[2];
+	pitchRatio_ = pitchRatio;
 	State* s = reinterpret_cast<State*>(state_);
 	memset(s, 0, sizeof(State));
 	noise_ = 0xC0FFEEu;
@@ -205,6 +234,98 @@ void Tr909Voice::trigger(Tr909 voice, float velocity, float pitchRatio, const fl
 		v->level = 1.3f;
 		w9_clap909_init(v, kSr);
 		w9_clap909_trigger(v, gain);
+		break;
+	}
+	}
+}
+
+// The hardware's knobs act on a drum that's still ringing, so the same mappings as in trigger() are
+// applied to the running models. (9W9 reads most of them at the hit.)
+void Tr909Voice::update(const float knobs[3], float pitchRatio) {
+	using namespace tr909_detail;
+	if (knobs[0] == knobs_[0] && knobs[1] == knobs_[1] && knobs[2] == knobs_[2] && pitchRatio == pitchRatio_) {
+		return;
+	}
+	const float rk = pitchRatio / pitchRatio_; // the change in played pitch
+	knobs_[0] = knobs[0];
+	knobs_[1] = knobs[1];
+	knobs_[2] = knobs[2];
+	pitchRatio_ = pitchRatio;
+	const float r = pitchRatio;
+	const double ms = 0.001 * kSr;
+	State* s = reinterpret_cast<State*>(state_);
+
+	switch (voice_) {
+	case Tr909::BD: {
+		w9_bt_t* b = &s->bt;
+		b->tune = knobLin(knobs[0], 6.0f, 13.0f, 32.0f);
+		b->bd_mult = expf(-1.0f / (b->tune * static_cast<float>(ms)));
+		b->bd_base *= rk;
+		b->bd_df *= rk;
+		b->decay = knobExp(knobs[1], 100.0f, 1380.0f, 4000.0f);
+		if (b->amp_hold_left <= 0) {
+			retimeExp(&b->amp, b->decay * ms);
+		}
+		b->attack = knobLin(knobs[2], 0.0f, 0.10f, 1.0f);
+		const double left = b->amp_hold_left > 0 ? b->amp_hold_left + b->decay * ms : remainingExp(&b->amp);
+		b->mute_countdown = left + 20.0 * ms;
+		break;
+	}
+	case Tr909::SD: {
+		w9_bt_t* b = &s->bt;
+		const float tune = knobExp(knobs[0], 130.0f, 205.0f, 320.0f) * r;
+		scaleParam(&b->pitch, tune / b->tune);
+		b->tune = tune;
+		b->tune2 = tune * 1.585f;
+		b->noise_decay = knobExp(knobs[1], 300.0f, 1200.0f, 4000.0f);
+		b->snappy = knobLin(knobs[2], 0.0f, 0.5f, 1.0f);
+		double noiseLeft = 0.0;
+		if (b->noise_hold > 0) {
+			noiseLeft = b->noise_hold + b->noise_decay * 0.7 * ms;
+		}
+		else if (!b->noise_gated) {
+			retimeExp(&b->noise_env, b->noise_decay * 0.7 * ms);
+			noiseLeft = remainingExp(&b->noise_env);
+		}
+		const double shellLeft = remainingExp(&b->amp);
+		b->mute_countdown = (noiseLeft > shellLeft ? noiseLeft : shellLeft) + 20.0 * ms;
+		break;
+	}
+	case Tr909::LT:
+	case Tr909::MT:
+	case Tr909::HT: {
+		const TomSetup& t = kToms[static_cast<size_t>(voice_) - static_cast<size_t>(Tr909::LT)];
+		w9_bt_t* b = &s->tom.panel;
+		const float tune = knobExp(knobs[0], t.tuneLo, t.tuneDef, t.tuneHi) * r;
+		scaleParam(&s->tom.tom.pitch, tune / b->tune);
+		b->tune = tune;
+		b->decay = knobExp(knobs[1], t.decayLo, t.decayDef, t.decayHi);
+		retimeExp(&s->tom.tom.env[0], b->decay * ms);
+		s->tom.tom.mute_countdown = remainingExp(&s->tom.tom.env[0]) + 60.0 * ms;
+		break;
+	}
+	case Tr909::RS: {
+		w9_rim909_t* v = &s->rim;
+		v->tune = knobExp(knobs[0], 150.0f, 210.0f, 300.0f) * r;
+		v->tune2 = v->tune * 2.286f;
+		w9_rim909_retune(v);
+		break;
+	}
+	case Tr909::CP: {
+		w9_clap909_t* v = &s->clap;
+		v->tune = knobExp(knobs[0], 650.0f, 950.0f, 1400.0f) * r;
+		w9_clap909_retune(v);
+		v->tail_decay = knobExp(knobs[1], 120.0f, 345.0f, 1000.0f);
+		if (v->pulse_index < 4) {
+			// The tail isn't armed yet: it starts with the last pulse and reads tail_decay then
+			v->mute_countdown = (v->tail_decay + v->spread * 4.0f + 40.0f) * ms;
+		}
+		else {
+			retimeExp(&v->tail, v->tail_decay * ms);
+			const double burstLeft = remainingExp(&v->burst);
+			const double tailLeft = remainingExp(&v->tail);
+			v->mute_countdown = (tailLeft > burstLeft ? tailLeft : burstLeft) + 40.0 * ms;
+		}
 		break;
 	}
 	}

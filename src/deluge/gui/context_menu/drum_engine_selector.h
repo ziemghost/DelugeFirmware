@@ -21,8 +21,8 @@
 
 namespace deluge::gui::context_menu {
 
-/// Community fork: opened by holding KIT in a kit clip. Picks a synthesized drum engine and loads a
-/// kit of its voices into the clip.
+/// Community fork: opened by holding KIT in a kit clip. Picks "Stock" (a normal new kit) or a synthesized
+/// drum engine, and loads a new kit of its voices into the clip.
 class DrumEngineSelector final : public ContextMenu {
 public:
 	DrumEngineSelector() = default;

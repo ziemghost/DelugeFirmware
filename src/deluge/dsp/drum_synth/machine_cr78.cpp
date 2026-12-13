@@ -25,6 +25,8 @@
 //    ranges with CW-78's default at the knob's centre; the open hat (HO) is the hi-hat lane with a
 //    longer default decay;
 //  - the played note scales Tune;
+//  - knobs and pitch act on a drum that's still ringing, as the trimmers do on the hardware (CW-78 sets
+//    them at the hit);
 //  - in cw78/cr78_drum_circuit.h, the pitch lift retunes the resonator every 16 samples, not every one;
 //  - velocity at CW-78's default Velocity depth; drive, sends, master stages, choke groups and
 //    mutes are left to the Deluge. Voice trims and the default level/volume are CW-78's.
@@ -108,6 +110,18 @@ float knobLin(float k, float lo, float def, float hi) {
 	return k >= 0.5f ? def + (hi - def) * (k - 0.5f) * 2.0f : def - (def - lo) * (0.5f - k) * 2.0f;
 }
 
+double tuneRatio(const VoiceInfo& info, float knob, float pitchRatio) {
+	return (info.pitched ? exp2f(knobLin(knob, -12.0f, 0.0f, 12.0f) / 12.0f) : knobExp(knob, 0.5f, 1.0f, 2.0f))
+	       * pitchRatio;
+}
+
+double decaySeconds(const VoiceInfo& info, float knob) {
+	const float decayDef = info.decayDef < 0.0f
+	                           ? -info.decayDef
+	                           : info.decayLo * powf(info.decayHi / info.decayLo, info.decayDef / 127.0f);
+	return knobExp(knob, info.decayLo, decayDef, info.decayHi);
+}
+
 } // namespace cr78_detail
 
 size_t cr78NumKnobs(Cr78 voice) {
@@ -128,13 +142,12 @@ void Cr78Voice::trigger(Cr78 voice, float velocity, float pitchRatio, const floa
 	State* s = reinterpret_cast<State*>(state_);
 	s->noise.init();
 
-	const double ratio =
-	    (info.pitched ? exp2f(knobLin(knobs[0], -12.0f, 0.0f, 12.0f) / 12.0f) : knobExp(knobs[0], 0.5f, 1.0f, 2.0f))
-	    * pitchRatio;
-	const float decayDef = info.decayDef < 0.0f
-	                           ? -info.decayDef
-	                           : info.decayLo * powf(info.decayHi / info.decayLo, info.decayDef / 127.0f);
-	const double decay = knobExp(knobs[1], info.decayLo, decayDef, info.decayHi);
+	knobs_[0] = knobs[0];
+	knobs_[1] = knobs[1];
+	knobs_[2] = knobs[2];
+	pitchRatio_ = pitchRatio;
+	const double ratio = tuneRatio(info, knobs[0], pitchRatio);
+	const double decay = decaySeconds(info, knobs[1]);
 
 	// cr78_trigger at Velocity depth 1: the trigger voltage carries velocity, the VCA only below 0.7
 	const double vn = velocity;
@@ -216,6 +229,74 @@ void Cr78Voice::trigger(Cr78 voice, float velocity, float pitchRatio, const floa
 		v->trigger(vn);
 		break;
 	}
+	}
+}
+
+// The hardware's trimmers act on a drum that's still ringing; CW-78's setters only change coefficients,
+// so they're applied to the running circuits. (CW-78 itself sets them at the hit.)
+void Cr78Voice::update(const float knobs[3], float pitchRatio) {
+	using namespace cr78_detail;
+	if (knobs[0] == knobs_[0] && knobs[1] == knobs_[1] && knobs[2] == knobs_[2] && pitchRatio == pitchRatio_) {
+		return;
+	}
+	const bool tuneChanged = knobs[0] != knobs_[0] || pitchRatio != pitchRatio_;
+	const bool decayChanged = knobs[1] != knobs_[1];
+	const bool thirdChanged = knobs[2] != knobs_[2];
+	knobs_[0] = knobs[0];
+	knobs_[1] = knobs[1];
+	knobs_[2] = knobs[2];
+	pitchRatio_ = pitchRatio;
+	const VoiceInfo& info = kInfo[static_cast<size_t>(voice_)];
+	const double ratio = tuneRatio(info, knobs[0], pitchRatio);
+	const double decay = decaySeconds(info, knobs[1]);
+	State* s = reinterpret_cast<State*>(state_);
+
+	auto apply = [&](auto& lane) {
+		if (tuneChanged) {
+			lane.setTune(ratio);
+		}
+		if (decayChanged) {
+			lane.setDecay(decay);
+		}
+	};
+	switch (voice_) {
+	case Cr78::BD:
+	case Cr78::HB:
+	case Cr78::LB:
+	case Cr78::LC:
+		apply(s->lane.drum);
+		break;
+	case Cr78::RS:
+	case Cr78::CL:
+		apply(s->lane.tank);
+		break;
+	case Cr78::HH:
+	case Cr78::HO:
+	case Cr78::CY:
+	case Cr78::MA:
+		apply(s->lane.noise);
+		break;
+	case Cr78::SD:
+		apply(s->lane.snare);
+		if (thirdChanged) {
+			s->lane.snare.setSnappy(knobLin(knobs[2], 0.0f, 64.0f / 127.0f, 1.0f));
+		}
+		break;
+	case Cr78::CB:
+		apply(s->lane.cowbell);
+		break;
+	case Cr78::MB:
+		apply(s->lane.metal);
+		break;
+	case Cr78::TB:
+		apply(s->lane.tambourine);
+		break;
+	case Cr78::GU:
+		apply(s->lane.guiro);
+		if (thirdChanged) {
+			s->lane.guiro.setRate(knobLin(knobs[2], 0.0f, 64.0f / 127.0f, 1.0f));
+		}
+		break;
 	}
 }
 

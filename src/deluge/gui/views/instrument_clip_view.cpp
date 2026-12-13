@@ -249,6 +249,16 @@ ActionResult InstrumentClipView::commandExitScaleMode() {
 	return ActionResult::DEALT_WITH;
 }
 
+// Community fork: whether a kit has drum synth rows (a drum machine kit from the hold-KIT menu)
+static bool kitUsesDrumSynth(Kit* kit) {
+	for (Drum* drum = kit->firstDrum; drum != nullptr; drum = drum->next) {
+		if (drum->type == DrumType::SOUND && static_cast<SoundDrum*>(drum)->sources[0].oscType == OscType::DRUM_SYNTH) {
+			return true;
+		}
+	}
+	return false;
+}
+
 ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
 
@@ -264,10 +274,16 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		kitButtonPressPending = false;
-		if (currentUIMode == UI_MODE_NONE && getCurrentOutputType() == OutputType::KIT
-		    && (uint32_t)(AudioEngine::audioSampleTimer - kitButtonPressTime) >= kShortPressTime
-		    && deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
-			openUI(&deluge::gui::context_menu::drumEngineSelector);
+		if (currentUIMode == UI_MODE_NONE && getCurrentOutputType() == OutputType::KIT) {
+			if ((uint32_t)(AudioEngine::audioSampleTimer - kitButtonPressTime) >= kShortPressTime) {
+				if (deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
+					openUI(&deluge::gui::context_menu::drumEngineSelector);
+				}
+			}
+			// A short press does nothing in a kit clip; in a drum machine kit, say why (hold KIT to change it)
+			else if (kitUsesDrumSynth(static_cast<Kit*>(getCurrentOutput()))) {
+				display->displayPopup("CUSTOM ENGINE");
+			}
 		}
 		return ActionResult::DEALT_WITH;
 	}
@@ -541,6 +557,12 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			if (getCurrentOutputType() == OutputType::KIT && !Buttons::isShiftButtonPressed()) {
 				kitButtonPressTime = AudioEngine::audioSampleTimer;
 				kitButtonPressPending = true;
+			}
+			// In a drum machine kit, Shift+KIT doesn't swap in a new kit either: hold KIT and pick Stock for that
+			else if (getCurrentOutputType() == OutputType::KIT
+			         && kitUsesDrumSynth(static_cast<Kit*>(getCurrentOutput()))) {
+				display->displayPopup("CUSTOM ENGINE");
+				return ActionResult::DEALT_WITH;
 			}
 			handleInstrumentChange(OutputType::KIT);
 		}
