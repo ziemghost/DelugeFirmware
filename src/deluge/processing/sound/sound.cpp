@@ -347,8 +347,11 @@ void Sound::setupAsTr808Drum(ParamManager* paramManager, uint8_t model) {
 	// The second-to-last gold-knob mode controls the voice (upper knob, then lower). The last mode keeps its
 	// usual sample rate reduction and bitcrushing unless the voice has more than two params
 	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(0));
-	modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(1));
 	auto m = static_cast<deluge::dsp::tr808::Model>(model);
+	// Single-param voices (toms, congas, OH) keep portamento on the lower knob
+	if (deluge::dsp::tr808::engineParamName(m, 1) != nullptr) {
+		modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(1));
+	}
 	if (deluge::dsp::tr808::engineParamName(m, 2) != nullptr) {
 		modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(2));
 	}

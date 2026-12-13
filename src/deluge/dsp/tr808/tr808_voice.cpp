@@ -122,6 +122,7 @@ void Voice::noteOn(Model model, int32_t velocity) {
 	model_ = model;
 	trigger_ = true;
 	accent_ = constrain(static_cast<float>(velocity) / 127.0f, 0.0f, 1.0f);
+	knobsKnown_ = false;
 	samplesRendered_ = 0;
 	quietSamples_ = 0;
 	ModelState* s = new (state_) ModelState();
@@ -162,16 +163,30 @@ void Voice::noteOn(Model model, int32_t velocity) {
 bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int32_t* out, size_t numSamples) {
 	ModelState* s = reinterpret_cast<ModelState*>(state_);
 	const size_t totalSamples = numSamples;
-	const float p0 = unit(params[0]);
-	const float p1 = unit(params[1]);
 	const float r = pitchRatio;
-	const float semis12 = semitonesToRatio((p0 - 0.5f) * 12.0f); // +- 6 semitones
-	const float semis24 = semitonesToRatio((p0 - 0.5f) * 24.0f); // +- 1 octave
+
+	// The knobs glide from their last block's values across this block, in chunk-sized steps
+	const float p0Target = unit(params[0]);
+	const float p1Target = unit(params[1]);
+	if (!knobsKnown_) {
+		lastP0_ = p0Target;
+		lastP1_ = p1Target;
+		knobsKnown_ = true;
+	}
+	const float p0Start = lastP0_;
+	const float p1Start = lastP1_;
+	lastP0_ = p0Target;
+	lastP1_ = p1Target;
 
 	float buffer[kChunk];
 	float peak = 0.0f;
 	while (numSamples) {
 		size_t n = numSamples < kChunk ? numSamples : kChunk;
+		const float t = static_cast<float>(totalSamples - numSamples + n) / static_cast<float>(totalSamples);
+		const float p0 = p0Start + (p0Target - p0Start) * t;
+		const float p1 = p1Start + (p1Target - p1Start) * t;
+		const float semis12 = semitonesToRatio((p0 - 0.5f) * 12.0f); // +- 6 semitones
+		const float semis24 = semitonesToRatio((p0 - 0.5f) * 24.0f); // +- 1 octave
 		bool trigger = trigger_;
 		trigger_ = false;
 		float a = accent_;

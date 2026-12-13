@@ -1193,6 +1193,17 @@ skipAutoRelease: {}
 			// This this source isn't active...
 			if (!sound.isSourceActiveCurrently(s, paramManager)) {
 
+				// Community fork: a TR-808 voice ignores note-offs and only ends by itself while rendering, so one
+				// that's silenced (osc volume at minimum) ends here instead of holding on to the voice
+				if (sound.sources[s].oscType == OscType::TR808) {
+					for (int32_t u = 0; u < sound.numUnison; u++) {
+						if (unisonParts[u].sources[s].active) {
+							unisonParts[u].sources[s].unassign(false);
+							unisonPartBecameInactive = true;
+						}
+					}
+				}
+
 				// If we're doing osc sync...
 				if (getPhaseIncrements) {
 					getOutAfterGettingPhaseIncrements = true;
@@ -1997,6 +2008,10 @@ instantUnassign:
 pitchTooHigh:
 			if (getPhaseIncrements) {
 				getPhaseIncrements[u] = 0;
+			}
+			// Community fork: same as above, a TR-808 voice that can't render would otherwise never end
+			if (sound.sources[s].oscType == OscType::TR808) {
+				goto instantUnassign;
 			}
 			continue;
 		}

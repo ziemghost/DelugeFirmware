@@ -1821,6 +1821,7 @@ bool InstrumentClipView::changeOutputType(OutputType newOutputType) {
 }
 
 void InstrumentClipView::selectEncoderAction(int8_t offset) {
+	kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 
 	exitedShortcutOverview = true;
 	uiNeedsRendering(this);
@@ -6469,6 +6470,7 @@ static const uint32_t verticalScrollUIModes[] = {
 };
 
 ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
+	kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 
 	exitedShortcutOverview = true;
 	if (inCardRoutine && !allowSomeUserActionsEvenWhenInCardRoutine) {
@@ -6796,6 +6798,7 @@ shiftAllColour:
 static const uint32_t noteNudgeUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON, 0};
 
 ActionResult InstrumentClipView::horizontalEncoderAction(int32_t offset) {
+	kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 	exitedShortcutOverview = true;
 	uiNeedsRendering(this);
 	if (sdRoutineLock) {
@@ -7766,6 +7769,7 @@ void InstrumentClipView::dontDeleteNotesOnDepress() {
 }
 
 void InstrumentClipView::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
+	kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 	dontDeleteNotesOnDepress();
 
 	InstrumentClip* clip = getCurrentInstrumentClip();

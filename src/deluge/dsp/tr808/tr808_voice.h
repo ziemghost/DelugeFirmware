@@ -75,6 +75,9 @@ private:
 	float accent_;
 	uint32_t samplesRendered_;
 	uint32_t quietSamples_;
+	bool knobsKnown_ = false;
+	float lastP0_ = 0.5f;
+	float lastP1_ = 0.5f;
 	alignas(8) uint8_t state_[640];
 };
 
