@@ -1,7 +1,7 @@
 # Drum synth engine (community fork)
 
-Holding **KIT** while in a kit clip opens the **Drum engine** menu. Pick a machine to load a new kit of its
-synthesized voices, in the row order and with the row names of the factory kit for that machine:
+Holding **KIT** while in a kit clip opens the **Drum engine** menu. Pick **Stock** for a normal new kit, or a
+machine to load a new kit of its synthesized voices, in the row order and with the row names of the factory kit for that machine:
 
 | Machine | Rows (bottom to top) |
 |---------|----------------------|
@@ -17,12 +17,15 @@ The CR-78 has a single hi-hat circuit: HATC and HATO are that circuit with a sho
 
 Rows can be rearranged, saved and loaded like any kit row. Velocity drives each machine's accent.
 
+In a drum machine kit, a short press of **KIT** (or **SHIFT** + **KIT**) does nothing except show
+"CUSTOM ENGINE", so the kit can't be swapped by accident. Hold **KIT** to open the menu.
+
 ## Gold knobs
 
 Each voice's panel controls are on the second-to-last gold knob mode (upper knob = first control, lower knob
 = second). A third control (909 BD Attack, 909 SD Snappy, CR-78 SD Snappy, CR-78 guiro Rate) is on the upper
 knob of the last mode. The controls are ordinary params: they can be automated and recorded. On the 909 and
-CR-78 the knobs are read when a drum is hit, as on the original models.
+CR-78 the knobs and the row's pitch also act on a drum that is already sounding, as on the hardware.
 
 ## Credits
 
