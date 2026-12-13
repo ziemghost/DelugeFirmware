@@ -163,8 +163,9 @@ uint8_t numInputs() {
 uint8_t resolveInput(uint8_t /*input*/) {
 	unbuiltFirmware();
 }
+// No USB host is connected, so nothing records its tracks.
 bool multitrackActive() {
-	unbuiltFirmware();
+	return false;
 }
 bool receivingFromHost() {
 	unbuiltFirmware();
