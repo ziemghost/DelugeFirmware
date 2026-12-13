@@ -26,6 +26,7 @@
 #include <cstdint>
 
 class InstrumentClip;
+class Kit;
 class Output;
 class ModelStack;
 
@@ -37,7 +38,10 @@ public:
 	InstrumentClipMinder();
 	static void redrawNumericDisplay();
 	virtual void displayOrLanguageChanged();
-	bool createNewInstrument(OutputType newOutputType, bool is_dx = false);
+	/// tr808 (kits only, community fork): fill the new kit with the TR-808 engine's voices
+	/// Fills a new kit with one row per TR-808 voice (community fork)
+	Error addTr808Drums(Kit* kit);
+	bool createNewInstrument(OutputType newOutputType, bool is_dx = false, bool tr808 = false);
 	void setLedStates();
 	virtual void focusRegained();
 	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);

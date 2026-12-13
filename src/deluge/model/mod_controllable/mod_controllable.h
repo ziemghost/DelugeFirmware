@@ -54,6 +54,8 @@ public:
 
 	virtual uint8_t* getModKnobMode(); // Return NULL if different modes not supported
 	virtual bool isKit() { return false; }
+	/// Community fork: true for a Sound (no RTTI to tell otherwise)
+	virtual bool isSound() { return false; }
 	virtual bool isSong() { return false; }
 	virtual bool isEditingComp() { return false; }
 	virtual bool valueChangedEnoughToMatter(int32_t old_value, int32_t new_value, deluge::modulation::params::Kind kind,

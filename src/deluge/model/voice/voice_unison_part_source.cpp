@@ -18,6 +18,7 @@
 #include "model/voice/voice_unison_part_source.h"
 #include "dsp/dx/dx7note.h"
 #include "dsp/dx/engine.h"
+#include "dsp/tr808/tr808_voice.h"
 #include "memory/general_memory_allocator.h"
 #include "model/sample/sample_cache.h"
 #include "model/song/song.h"
@@ -84,6 +85,15 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 
 		dxVoice->init(*patch, voice->noteCodeAfterArpeggiation, velocity);
 	}
+	else if (synthMode != SynthMode::FM && source->oscType == OscType::TR808) [[unlikely]] {
+		if (tr808Voice == nullptr) {
+			tr808Voice = deluge::dsp::tr808::acquireVoice();
+			if (tr808Voice == nullptr) {
+				return false;
+			}
+		}
+		tr808Voice->noteOn(static_cast<deluge::dsp::tr808::Model>(source->tr808Model), velocity);
+	}
 	else {
 		if (oscRetriggerPhase != 0xFFFFFFFF) {
 			oscPos = getOscInitialPhaseForZero(source->oscType) + oscRetriggerPhase;
@@ -108,6 +118,11 @@ void VoiceUnisonPartSource::unassign(bool deletingSong) {
 	if (dxVoice != nullptr) {
 		dxEngine->dxVoiceUnassigned(dxVoice);
 		dxVoice = nullptr;
+	}
+
+	if (tr808Voice != nullptr) {
+		deluge::dsp::tr808::releaseVoice(tr808Voice);
+		tr808Voice = nullptr;
 	}
 
 	if (livePitchShifter != nullptr) {

@@ -20,6 +20,7 @@
 #include "extern.h"
 #include "fatfs.hpp"
 #include "gui/colour/colour.h"
+#include "gui/context_menu/drum_engine_selector.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
 #include "gui/l10n/l10n.h"
 #include "gui/menu_item/colour.h"
@@ -510,11 +511,30 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	// Kit button. Unlike the other instrument-type buttons, whose code is in InstrumentClipMinder, this one is only
 	// allowed in the InstrumentClipView
 	else if (b == KIT && currentUIMode == UI_MODE_NONE) {
-		if (on) {
-			if (inCardRoutine) {
-				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-			}
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
 
+		// Community fork: in a kit clip, holding KIT opens the drum engine selector, so the usual KIT action
+		// waits for the button to be released
+		if (getCurrentOutputType() == OutputType::KIT) {
+			if (on) {
+				kitButtonPressTime = AudioEngine::audioSampleTimer;
+				kitButtonPressPending = true;
+			}
+			else if (kitButtonPressPending) {
+				kitButtonPressPending = false;
+				if ((uint32_t)(AudioEngine::audioSampleTimer - kitButtonPressTime) >= kShortPressTime) {
+					if (deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
+						openUI(&deluge::gui::context_menu::drumEngineSelector);
+					}
+				}
+				else {
+					handleInstrumentChange(OutputType::KIT);
+				}
+			}
+		}
+		else if (on) {
 			handleInstrumentChange(OutputType::KIT);
 		}
 	}
@@ -1756,12 +1776,12 @@ void InstrumentClipView::doubleClipLengthAction() {
 	}
 }
 
-bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx) {
-	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx)) {
+bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx, bool tr808) {
+	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx, tr808)) {
 		recalculateColours();
 		uiNeedsRendering(getRootUI());
 
-		if (newOutputType == OutputType::KIT) {
+		if (newOutputType == OutputType::KIT && !tr808) {
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 

@@ -22,6 +22,7 @@
 #include "dsp/filter/filter_set.h"
 #include "dsp/oscillators/sine_osc.h"
 #include "dsp/timestretch/time_stretcher.h"
+#include "dsp/tr808/tr808_voice.h"
 #include "dsp/util.hpp"
 #include "gui/waveform/waveform_renderer.h"
 #include "io/debug/log.h"
@@ -2404,6 +2405,40 @@ dontUseCache: {}
 							inputReadPos -= SSI_RX_BUFFER_NUM_SAMPLES * NUM_MONO_INPUT_CHANNELS;
 						}
 					} while (oscBufferPos != oscBufferEnd);
+				}
+			}
+		}
+		else if (sound.sources[s].oscType == OscType::TR808) {
+			static int32_t tr808Buf[SSI_TX_BUFFER_NUM_SAMPLES] __attribute__((aligned(CACHE_LINE_SIZE)));
+			deluge::dsp::tr808::Voice* tr808Voice = unisonParts[u].sources[s].tr808Voice;
+			if (tr808Voice == nullptr || numSamples > SSI_TX_BUFFER_NUM_SAMPLES) {
+				goto instantUnassign;
+			}
+			// Pitch relative to middle C, from the oscillator's phase increment (2^32 per cycle)
+			constexpr float kMiddleCPhaseIncrement = 261.6255653f / 44100.0f * 4294967296.0f;
+			int32_t engineParams[deluge::dsp::tr808::kNumEngineParams];
+			for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
+				engineParams[i] = paramFinalValues[deluge::dsp::tr808::engineParamId(i)];
+			}
+			bool active = tr808Voice->render(static_cast<float>(phaseIncrement) / kMiddleCPhaseIncrement, engineParams,
+			                                 tr808Buf, numSamples);
+			if (!active) {
+				goto instantUnassign;
+			}
+
+			int32_t sourceAmplitudeNow = sourceAmplitude;
+			if (stereoUnison) {
+				for (int i = 0; i < numSamples; i++) {
+					sourceAmplitudeNow += amplitudeIncrement;
+					int amplified = multiply_32x32_rshift32(tr808Buf[i], sourceAmplitudeNow) << 4;
+					oscBuffer[(i << 1)] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
+					oscBuffer[(i << 1) + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
+				}
+			}
+			else {
+				for (int i = 0; i < numSamples; i++) {
+					sourceAmplitudeNow += amplitudeIncrement;
+					oscBuffer[i] += multiply_32x32_rshift32(tr808Buf[i], sourceAmplitudeNow) << 4;
 				}
 			}
 		}

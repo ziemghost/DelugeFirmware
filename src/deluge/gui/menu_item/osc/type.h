@@ -114,7 +114,8 @@ public:
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return (sound->getSynthMode() != SynthMode::FM);
+		// A TR-808 voice's oscillator is set up by the drum engine, and isn't in this menu's options
+		return (sound->getSynthMode() != SynthMode::FM) && sound->sources[sourceId_].oscType != OscType::TR808;
 	}
 
 	MenuItem* selectButtonPress() override {

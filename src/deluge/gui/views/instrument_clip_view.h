@@ -222,9 +222,13 @@ public:
 	void setLedStates();
 	uint32_t getSquareWidth(int32_t square, int32_t effectiveLength);
 	void drawNoteCode(uint8_t yDisplay);
+	// Community fork: KIT button hold detection, for the drum engine selector
+	uint32_t kitButtonPressTime = 0;
+	bool kitButtonPressPending = false;
+
 	/// OLED only: pops up the name of the chord the clip's notes sounding at pos make, if any
 	void displayChordAtPos(int32_t pos);
-	bool createNewInstrument(OutputType instrumentType, bool is_fm = false);
+	bool createNewInstrument(OutputType instrumentType, bool is_fm = false, bool tr808 = false);
 	bool changeOutputType(OutputType newOutputType);
 	Sound* getSoundForNoteRow(NoteRow* noteRow, ParamManagerForTimeline** getParamManager);
 	void someAuditioningHasEnded(bool recalculateLastAuditionedNoteOnScreen);

@@ -49,7 +49,7 @@ public:
 		}
 
 		return oscType != OscType::SAMPLE && oscType != OscType::INPUT_L && oscType != OscType::INPUT_R
-		       && oscType != OscType::INPUT_STEREO;
+		       && oscType != OscType::INPUT_STEREO && oscType != OscType::TR808;
 	}
 
 	void renderInHorizontalMenu(const SlotPosition& slot) override {

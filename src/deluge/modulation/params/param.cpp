@@ -22,6 +22,7 @@
 #include "model/mod_controllable/filters/filter_config.h"
 #include "model/mod_controllable/mod_controllable_audio.h"
 #include "model/song/song.h"
+#include "processing/sound/sound.h"
 #include "util/container/enum_to_string_map.hpp"
 #include <cstring>
 
@@ -181,6 +182,12 @@ char const* getPatchedParamShortName(ParamType type) {
 }
 
 char const* getPatchedParamShortName(ParamType type, ModControllableAudio* modControllable) {
+	if (modControllable != nullptr && modControllable->isSound()) {
+		char const* name = static_cast<Sound*>(modControllable)->getTr808ParamName(type);
+		if (name != nullptr) {
+			return name;
+		}
+	}
 	if (modControllable != nullptr) {
 		// See getParamDisplayName: the ladder filters rename morph after what it actually does.
 		if (type == LOCAL_LPF_MORPH
@@ -355,6 +362,13 @@ char const* getParamDisplayName(Kind kind, int32_t p) {
 
 char const* getParamDisplayName(Kind kind, int32_t p, ModControllableAudio* modControllable) {
 	using enum l10n::String;
+
+	if (modControllable != nullptr && kind == Kind::PATCHED && modControllable->isSound()) {
+		char const* name = static_cast<Sound*>(modControllable)->getTr808ParamName(p);
+		if (name != nullptr) {
+			return name;
+		}
+	}
 
 	if (modControllable != nullptr) {
 		bool isLPFMorph = (kind == Kind::PATCHED && p == LOCAL_LPF_MORPH)

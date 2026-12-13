@@ -46,6 +46,8 @@ public:
 
 	DxPatch* dxPatch;
 	bool dxPatchChanged = false;
+	/// For OscType::TR808: which 808 voice (deluge::dsp::tr808::Model)
+	uint8_t tr808Model = 0;
 	SampleRepeatMode repeatMode;
 
 	int8_t timeStretchAmount;

@@ -18,6 +18,7 @@
 #include "processing/sound/sound.h"
 #include "definitions_cxx.hpp"
 #include "dsp/dx/engine.h"
+#include "dsp/tr808/tr808_voice.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/sound_editor.h"
@@ -323,6 +324,38 @@ void Sound::setupAsBlankSynth(ParamManager* paramManager, bool is_dx) {
 	setupDefaultExpressionPatching(paramManager);
 
 	doneReadingFromFile();
+}
+
+void Sound::setupAsTr808Drum(ParamManager* paramManager, uint8_t model) {
+	setupAsBlankSynth(paramManager, false);
+	sources[0].oscType = OscType::TR808;
+	sources[0].tr808Model = model;
+
+	// The engine params start at the knobs' centres, the voices' own default settings
+	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
+	for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
+		patchedParams->params[deluge::dsp::tr808::engineParamId(i)].setCurrentValueBasicForSetup(0);
+	}
+
+	// The last two gold-knob modes control the voice: upper knob then lower knob
+	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(0));
+	modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(1));
+	modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(2));
+	modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(3));
+}
+
+char const* Sound::getTr808ParamName(int32_t paramId) {
+	if (sources[0].oscType != OscType::TR808) {
+		return nullptr;
+	}
+	for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
+		if (deluge::dsp::tr808::engineParamId(i) == paramId) {
+			char const* name =
+			    deluge::dsp::tr808::engineParamName(static_cast<deluge::dsp::tr808::Model>(sources[0].tr808Model), i);
+			return name != nullptr ? name : "-";
+		}
+	}
+	return nullptr;
 }
 
 ModFXType Sound::getModFXType() {
@@ -1953,7 +1986,8 @@ bool Sound::allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardS
 
 		anyActiveSources = sourceEverActive || anyActiveSources;
 
-		if (sourceEverActive
+		// A TR-808 voice is a one-shot, like a play-once sample
+		if (sourceEverActive && sources[s].oscType != OscType::TR808
 		    && (sources[s].oscType != OscType::SAMPLE || sources[s].repeatMode != SampleRepeatMode::ONCE
 		        || (!disregardSampleLoop && sources[s].hasAnyLoopEndPoint()))) {
 			return true;
@@ -3395,6 +3429,11 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 			source->sampleControls.reversed = reader.readTagOrAttributeValueInt();
 			reader.exitTag("reversed");
 		}
+		else if (!strcmp(tagName, "tr808Voice")) {
+			size_t model = deluge::dsp::tr808::modelFromName(reader.readTagOrAttributeValue());
+			source->tr808Model = model < deluge::dsp::tr808::kNumModels ? model : 0;
+			reader.exitTag("tr808Voice");
+		}
 		else if (!strcmp(tagName, "dx7patch")) {
 			DxPatch* patch = source->ensureDxPatch();
 			if (patch == nullptr) {
@@ -3749,6 +3788,11 @@ void Sound::writeSourceToFile(Serializer& writer, int32_t s, char const* tagName
 			else {
 				goto justCloseTag;
 			}
+		}
+		else if (source->oscType == OscType::TR808 && synthMode != SynthMode::FM) {
+			writer.writeAttribute("tr808Voice", deluge::dsp::tr808::modelName(
+			                                        static_cast<deluge::dsp::tr808::Model>(source->tr808Model)));
+			goto justCloseTag;
 		}
 		else if (source->oscType == OscType::DX7
 		         && synthMode != SynthMode::FM) { // Don't combine this with the above "if" - there's an "else" below

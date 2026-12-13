@@ -715,6 +715,9 @@ char const* oscTypeToString(OscType oscType) {
 	case OscType::DX7:
 		return "dx7";
 
+	case OscType::TR808:
+		return "tr808";
+
 	default:
 		__builtin_unreachable();
 	}
@@ -754,6 +757,9 @@ OscType stringToOscType(char const* string) {
 	}
 	else if (!strcmp(string, "dx7")) {
 		return OscType::DX7;
+	}
+	else if (!strcmp(string, "tr808")) {
+		return OscType::TR808;
 	}
 	else {
 		return OscType::TRIANGLE;

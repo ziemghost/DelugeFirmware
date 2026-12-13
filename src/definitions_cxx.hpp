@@ -368,6 +368,7 @@ enum class OscType : uint8_t {
 	INPUT_L,
 	INPUT_R,
 	INPUT_STEREO,
+	TR808, // community fork: a TR-808 drum voice (Source::tr808Model picks which)
 };
 
 constexpr OscType kLastRingmoddableOscType = OscType::WAVETABLE;

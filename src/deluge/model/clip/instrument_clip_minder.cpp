@@ -17,6 +17,7 @@
 
 #include "model/clip/instrument_clip_minder.h"
 #include "definitions_cxx.hpp"
+#include "dsp/tr808/tr808_voice.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -43,6 +44,7 @@
 #include "model/clip/instrument_clip.h"
 #include "model/consequence/consequence.h"
 #include "model/instrument/cv_instrument.h"
+#include "model/instrument/kit.h"
 #include "model/instrument/midi_instrument.h"
 #include "model/scale/preset_scales.h"
 #include "model/song/song.h"
@@ -50,6 +52,7 @@
 #include "modulation/midi/midi_param_collection.h"
 #include "playback/mode/arrangement.h"
 #include "processing/engines/cv_engine.h"
+#include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
 #include "util/lookuptables/lookuptables.h"
 #include <cstring>
@@ -152,7 +155,7 @@ void InstrumentClipMinder::drawMIDIControlNumber(int32_t controlNumber, bool aut
 	}
 }
 #pragma GCC pop
-bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx) {
+bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx, bool tr808) {
 	Error error;
 
 	OutputType oldOutputType = getCurrentOutputType();
@@ -169,7 +172,7 @@ bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is
 	bool shouldReplaceWholeInstrument = currentSong->shouldOldOutputBeReplaced(clip);
 
 	String newName;
-	char const* thingName = (newOutputType == OutputType::SYNTH) ? "SYNT" : "KIT";
+	char const* thingName = (newOutputType == OutputType::SYNTH) ? "SYNT" : (tr808 ? "808 KIT" : "KIT");
 	error = Browser::currentDir.set(getInstrumentFolder(newOutputType));
 	if (error != Error::NONE) {
 gotError:
@@ -201,6 +204,16 @@ gotError:
 		newInstrument->~Instrument();
 		delugeDealloc(toDealloc);
 		goto gotError;
+	}
+
+	if (tr808 && newOutputType == OutputType::KIT) {
+		error = addTr808Drums(static_cast<Kit*>(newInstrument));
+		if (error != Error::NONE) {
+			void* toDealloc = dynamic_cast<void*>(newInstrument);
+			newInstrument->~Instrument();
+			delugeDealloc(toDealloc);
+			goto gotError;
+		}
 	}
 
 	actionLogger.deleteAllLogs(); // Can't undo past this!
@@ -283,6 +296,34 @@ gotError:
 	}
 
 	return true;
+}
+
+Error InstrumentClipMinder::addTr808Drums(Kit* kit) {
+	// One row per 808 voice, bottom to top: BD SD LT MT HT RS CP CH OH CY CB MA CL LC MC HC
+	for (size_t m = 0; m < deluge::dsp::tr808::kNumModels; m++) {
+		ParamManagerForTimeline paramManager;
+		Error error = paramManager.setupWithPatching();
+		if (error != Error::NONE) {
+			return error;
+		}
+		void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
+		if (drumMemory == nullptr) {
+			return Error::INSUFFICIENT_RAM;
+		}
+		SoundDrum* drum = new (drumMemory) SoundDrum();
+		Sound::initParams(&paramManager);
+		drum->setupAsTr808Drum(&paramManager, static_cast<uint8_t>(m));
+		drum->drumName = deluge::dsp::tr808::modelName(static_cast<deluge::dsp::tr808::Model>(m));
+		drum->nameIsDiscardable = false;
+		// As on the 808, the closed hat cuts the open one off
+		auto model = static_cast<deluge::dsp::tr808::Model>(m);
+		if (model == deluge::dsp::tr808::Model::CLOSED_HAT || model == deluge::dsp::tr808::Model::OPEN_HAT) {
+			drum->polyphonic = PolyphonyMode::CHOKE;
+		}
+		kit->addDrum(drum);
+		currentSong->backUpParamManager(drum, nullptr, &paramManager, true);
+	}
+	return Error::NONE;
 }
 
 void InstrumentClipMinder::displayOrLanguageChanged() {
