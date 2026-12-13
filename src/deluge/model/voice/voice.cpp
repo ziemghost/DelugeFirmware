@@ -18,11 +18,11 @@
 #include "model/voice/voice.h"
 #include "arm_neon_shim.h"
 #include "definitions_cxx.hpp"
+#include "dsp/drum_synth/drum_synth.h"
 #include "dsp/dx/engine.h"
 #include "dsp/filter/filter_set.h"
 #include "dsp/oscillators/sine_osc.h"
 #include "dsp/timestretch/time_stretcher.h"
-#include "dsp/tr808/tr808_voice.h"
 #include "dsp/util.hpp"
 #include "gui/waveform/waveform_renderer.h"
 #include "io/debug/log.h"
@@ -1197,7 +1197,7 @@ skipAutoRelease: {}
 
 				// Community fork: a TR-808 voice ignores note-offs and only ends by itself while rendering, so one
 				// that's silenced (osc volume at minimum) ends here instead of holding on to the voice
-				if (sound.sources[s].oscType == OscType::TR808) {
+				if (sound.sources[s].oscType == OscType::DRUM_SYNTH) {
 					for (int32_t u = 0; u < sound.numUnison; u++) {
 						if (unisonParts[u].sources[s].active) {
 							unisonParts[u].sources[s].unassign(false);
@@ -2012,7 +2012,7 @@ pitchTooHigh:
 				getPhaseIncrements[u] = 0;
 			}
 			// Community fork: same as above, a TR-808 voice that can't render would otherwise never end
-			if (sound.sources[s].oscType == OscType::TR808) {
+			if (sound.sources[s].oscType == OscType::DRUM_SYNTH) {
 				goto instantUnassign;
 			}
 			continue;
@@ -2425,20 +2425,20 @@ dontUseCache: {}
 				}
 			}
 		}
-		else if (sound.sources[s].oscType == OscType::TR808) {
-			static int32_t tr808Buf[SSI_TX_BUFFER_NUM_SAMPLES] __attribute__((aligned(CACHE_LINE_SIZE)));
-			deluge::dsp::tr808::Voice* tr808Voice = unisonParts[u].sources[s].tr808Voice;
-			if (tr808Voice == nullptr || numSamples > SSI_TX_BUFFER_NUM_SAMPLES) {
+		else if (sound.sources[s].oscType == OscType::DRUM_SYNTH) {
+			static int32_t drumSynthBuf[SSI_TX_BUFFER_NUM_SAMPLES] __attribute__((aligned(CACHE_LINE_SIZE)));
+			deluge::dsp::drum_synth::Voice* drumVoice = unisonParts[u].sources[s].drumVoice;
+			if (drumVoice == nullptr || numSamples > SSI_TX_BUFFER_NUM_SAMPLES) {
 				goto instantUnassign;
 			}
 			// Pitch relative to middle C, from the oscillator's phase increment (2^32 per cycle)
 			constexpr float kMiddleCPhaseIncrement = 261.6255653f / 44100.0f * 4294967296.0f;
-			int32_t engineParams[deluge::dsp::tr808::kNumEngineParams];
-			for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
-				engineParams[i] = paramFinalValues[deluge::dsp::tr808::engineParamId(i)];
+			int32_t engineParams[deluge::dsp::drum_synth::kNumEngineParams];
+			for (size_t i = 0; i < deluge::dsp::drum_synth::kNumEngineParams; i++) {
+				engineParams[i] = paramFinalValues[deluge::dsp::drum_synth::engineParamId(i)];
 			}
-			bool active = tr808Voice->render(static_cast<float>(phaseIncrement) / kMiddleCPhaseIncrement, engineParams,
-			                                 tr808Buf, numSamples);
+			bool active = drumVoice->render(static_cast<float>(phaseIncrement) / kMiddleCPhaseIncrement, engineParams,
+			                                drumSynthBuf, numSamples);
 			if (!active) {
 				goto instantUnassign;
 			}
@@ -2447,7 +2447,7 @@ dontUseCache: {}
 			if (stereoUnison) {
 				for (int i = 0; i < numSamples; i++) {
 					sourceAmplitudeNow += amplitudeIncrement;
-					int amplified = multiply_32x32_rshift32(tr808Buf[i], sourceAmplitudeNow) << 4;
+					int amplified = multiply_32x32_rshift32(drumSynthBuf[i], sourceAmplitudeNow) << 4;
 					oscBuffer[(i << 1)] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
 					oscBuffer[(i << 1) + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
 				}
@@ -2455,7 +2455,7 @@ dontUseCache: {}
 			else {
 				for (int i = 0; i < numSamples; i++) {
 					sourceAmplitudeNow += amplitudeIncrement;
-					oscBuffer[i] += multiply_32x32_rshift32(tr808Buf[i], sourceAmplitudeNow) << 4;
+					oscBuffer[i] += multiply_32x32_rshift32(drumSynthBuf[i], sourceAmplitudeNow) << 4;
 				}
 			}
 		}

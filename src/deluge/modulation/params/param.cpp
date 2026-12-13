@@ -183,7 +183,7 @@ char const* getPatchedParamShortName(ParamType type) {
 
 char const* getPatchedParamShortName(ParamType type, ModControllableAudio* modControllable) {
 	if (modControllable != nullptr && modControllable->isSound()) {
-		char const* name = static_cast<Sound*>(modControllable)->getTr808ParamName(type);
+		char const* name = static_cast<Sound*>(modControllable)->getDrumSynthParamName(type);
 		if (name != nullptr) {
 			return name;
 		}
@@ -364,7 +364,7 @@ char const* getParamDisplayName(Kind kind, int32_t p, ModControllableAudio* modC
 	using enum l10n::String;
 
 	if (modControllable != nullptr && kind == Kind::PATCHED && modControllable->isSound()) {
-		char const* name = static_cast<Sound*>(modControllable)->getTr808ParamName(p);
+		char const* name = static_cast<Sound*>(modControllable)->getDrumSynthParamName(p);
 		if (name != nullptr) {
 			return name;
 		}

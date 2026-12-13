@@ -38,10 +38,12 @@ public:
 	InstrumentClipMinder();
 	static void redrawNumericDisplay();
 	virtual void displayOrLanguageChanged();
-	/// tr808 (kits only, community fork): fill the new kit with the TR-808 engine's voices
-	/// Fills a new kit with one row per TR-808 voice (community fork)
-	Error addTr808Drums(Kit* kit);
-	bool createNewInstrument(OutputType newOutputType, bool is_dx = false, bool tr808 = false);
+	/// Fills a new kit with a drum machine's kit (community fork): drum synth rows, plus sample rows where the
+	/// machine used samples. machine is a deluge::dsp::drum_synth::Machine
+	Error addDrumMachineDrums(Kit* kit, int32_t machine);
+	/// drumMachine (kits only, community fork): a deluge::dsp::drum_synth::Machine to fill the new kit with its
+	/// voices, or -1 for a normal new kit
+	bool createNewInstrument(OutputType newOutputType, bool is_dx = false, int32_t drumMachine = -1);
 	void setLedStates();
 	virtual void focusRegained();
 	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);

@@ -26,7 +26,7 @@
 
 #pragma once
 
-#include "dsp/tr808/mi_dsp.h"
+#include "dsp/drum_synth/mi_dsp.h"
 #include <algorithm>
 #include <cstddef>
 

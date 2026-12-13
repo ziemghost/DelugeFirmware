@@ -16,6 +16,7 @@
  */
 
 #include "gui/context_menu/drum_engine_selector.h"
+#include "dsp/drum_synth/drum_synth.h"
 #include "gui/views/instrument_clip_view.h"
 
 namespace deluge::gui::context_menu {
@@ -23,14 +24,16 @@ namespace deluge::gui::context_menu {
 DrumEngineSelector drumEngineSelector{};
 
 std::span<char const*> DrumEngineSelector::getOptions() {
-	// More engines (909...) go here
-	static char const* options[] = {"TR-808"};
-	return {options, 1};
+	using namespace deluge::dsp::drum_synth;
+	static char const* options[kNumMachines] = {machineName(Machine::TR808), machineName(Machine::TR909),
+	                                            machineName(Machine::CR78)};
+	return {options, kNumMachines};
 }
 
 bool DrumEngineSelector::acceptCurrentOption() {
+	int32_t machine = currentOption;
 	close();
-	instrumentClipView.createNewInstrument(OutputType::KIT, false, true);
+	instrumentClipView.createNewInstrument(OutputType::KIT, false, machine);
 	return true;
 }
 

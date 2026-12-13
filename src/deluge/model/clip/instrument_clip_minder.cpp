@@ -17,7 +17,7 @@
 
 #include "model/clip/instrument_clip_minder.h"
 #include "definitions_cxx.hpp"
-#include "dsp/tr808/tr808_voice.h"
+#include "dsp/drum_synth/drum_synth.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -54,6 +54,8 @@
 #include "processing/engines/cv_engine.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
+#include "storage/audio/audio_file_holder.h"
+#include "storage/multi_range/multi_range.h"
 #include "util/lookuptables/lookuptables.h"
 #include <cstring>
 #include <string.h>
@@ -155,7 +157,7 @@ void InstrumentClipMinder::drawMIDIControlNumber(int32_t controlNumber, bool aut
 	}
 }
 #pragma GCC pop
-bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx, bool tr808) {
+bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t drumMachine) {
 	Error error;
 
 	OutputType oldOutputType = getCurrentOutputType();
@@ -172,7 +174,14 @@ bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is
 	bool shouldReplaceWholeInstrument = currentSong->shouldOldOutputBeReplaced(clip);
 
 	String newName;
-	char const* thingName = (newOutputType == OutputType::SYNTH) ? "SYNT" : (tr808 ? "808 KIT" : "KIT");
+	if (drumMachine >= static_cast<int32_t>(deluge::dsp::drum_synth::kNumMachines)) {
+		drumMachine = -1;
+	}
+	static char const* const kDrumMachineKitNames[deluge::dsp::drum_synth::kNumMachines] = {"808 KIT", "909 KIT",
+	                                                                                        "CR78 KIT"};
+	char const* thingName = (newOutputType == OutputType::SYNTH) ? "SYNT"
+	                        : (drumMachine >= 0)                 ? kDrumMachineKitNames[drumMachine]
+	                                                             : "KIT";
 	error = Browser::currentDir.set(getInstrumentFolder(newOutputType));
 	if (error != Error::NONE) {
 gotError:
@@ -206,8 +215,8 @@ gotError:
 		goto gotError;
 	}
 
-	if (tr808 && newOutputType == OutputType::KIT) {
-		error = addTr808Drums(static_cast<Kit*>(newInstrument));
+	if (drumMachine >= 0 && newOutputType == OutputType::KIT) {
+		error = addDrumMachineDrums(static_cast<Kit*>(newInstrument), drumMachine);
 		if (error != Error::NONE) {
 			// The drums' param managers were backed up to the song: take them out before the kit frees the drums
 			for (Drum* drum = static_cast<Kit*>(newInstrument)->firstDrum; drum != nullptr; drum = drum->next) {
@@ -302,9 +311,14 @@ gotError:
 	return true;
 }
 
-Error InstrumentClipMinder::addTr808Drums(Kit* kit) {
-	// One row per 808 voice, bottom to top: BD SD LT MT HT RS CP CH OH CY CB MA CL LC MC HC
-	for (size_t m = 0; m < deluge::dsp::tr808::kNumModels; m++) {
+Error InstrumentClipMinder::addDrumMachineDrums(Kit* kit, int32_t machine) {
+	namespace drum_synth = deluge::dsp::drum_synth;
+	const drum_synth::KitRow* rows;
+	size_t numRows = drum_synth::kitRows(static_cast<drum_synth::Machine>(machine), &rows);
+	bool missingSample = false;
+
+	for (size_t r = 0; r < numRows; r++) {
+		const drum_synth::KitRow& row = rows[r];
 		ParamManagerForTimeline paramManager;
 		Error error = paramManager.setupWithPatching();
 		if (error != Error::NONE) {
@@ -316,16 +330,37 @@ Error InstrumentClipMinder::addTr808Drums(Kit* kit) {
 		}
 		SoundDrum* drum = new (drumMemory) SoundDrum();
 		Sound::initParams(&paramManager);
-		drum->setupAsTr808Drum(&paramManager, static_cast<uint8_t>(m));
-		drum->drumName = deluge::dsp::tr808::modelName(static_cast<deluge::dsp::tr808::Model>(m));
+
+		if (row.model < drum_synth::kNumModels) {
+			drum->setupAsDrumSynthDrum(&paramManager, row.model);
+		}
+		else {
+			// A row the machine played from samples: the factory kit's sample
+			MultiRange* range = drum->sources[0].getOrCreateFirstRange();
+			if (range == nullptr) {
+				drum->~SoundDrum();
+				delugeDealloc(drumMemory);
+				return Error::INSUFFICIENT_RAM;
+			}
+			drum->setupAsSample(&paramManager);
+			drum->sources[0].repeatMode = SampleRepeatMode::ONCE;
+			AudioFileHolder* holder = range->getAudioFileHolder();
+			holder->filePath.set(row.samplePath);
+			if (holder->loadFile(false, true, true, CLUSTER_ENQUEUE, nullptr, false) != Error::NONE) {
+				missingSample = true; // The row keeps the path and stays silent, like a kit with a missing sample
+			}
+		}
+		drum->drumName = row.name;
 		drum->nameIsDiscardable = false;
-		// As on the 808, the closed hat cuts the open one off
-		auto model = static_cast<deluge::dsp::tr808::Model>(m);
-		if (model == deluge::dsp::tr808::Model::CLOSED_HAT || model == deluge::dsp::tr808::Model::OPEN_HAT) {
+		if (row.choke) {
 			drum->polyphonic = PolyphonyMode::CHOKE;
 		}
 		kit->addDrum(drum);
 		currentSong->backUpParamManager(drum, nullptr, &paramManager, true);
+	}
+
+	if (missingSample) {
+		display->displayPopup("SAMPLES MISSING");
 	}
 	return Error::NONE;
 }

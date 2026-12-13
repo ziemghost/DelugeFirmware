@@ -1793,12 +1793,12 @@ void InstrumentClipView::doubleClipLengthAction() {
 	}
 }
 
-bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx, bool tr808) {
-	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx, tr808)) {
+bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t drumMachine) {
+	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx, drumMachine)) {
 		recalculateColours();
 		uiNeedsRendering(getRootUI());
 
-		if (newOutputType == OutputType::KIT && !tr808) {
+		if (newOutputType == OutputType::KIT && drumMachine < 0) {
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 

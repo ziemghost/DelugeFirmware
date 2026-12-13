@@ -245,11 +245,11 @@ public:
 	bool renderingOscillatorSyncCurrently(ParamManagerForTimeline* paramManager);
 	bool renderingOscillatorSyncEver(ParamManager* paramManager);
 	void setupAsBlankSynth(ParamManager* paramManager, bool is_dx = false);
-	/// Community fork: sets up a kit row as one of the TR-808 engine's voices (deluge::dsp::tr808::Model)
 	bool isSound() override { return true; }
-	/// Community fork: for a TR-808 voice, the panel name of a gold-knob param (nullptr if it isn't one)
-	char const* getTr808ParamName(int32_t paramId);
-	void setupAsTr808Drum(ParamManager* paramManager, uint8_t model);
+	/// Community fork: for a drum synth voice, the panel name of a gold-knob param (nullptr if it isn't one)
+	char const* getDrumSynthParamName(int32_t paramId);
+	/// Community fork: sets up a kit row as one of the drum synth engine's voices (deluge::dsp::drum_synth::Model)
+	void setupAsDrumSynthDrum(ParamManager* paramManager, uint8_t model);
 	void setupAsDefaultSynth(ParamManager* paramManager);
 	void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager) final;
 	bool modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) final;

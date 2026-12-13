@@ -229,7 +229,7 @@ public:
 
 	/// OLED only: pops up the name of the chord the clip's notes sounding at pos make, if any
 	void displayChordAtPos(int32_t pos);
-	bool createNewInstrument(OutputType instrumentType, bool is_fm = false, bool tr808 = false);
+	bool createNewInstrument(OutputType instrumentType, bool is_fm = false, int32_t drumMachine = -1);
 	bool changeOutputType(OutputType newOutputType);
 	Sound* getSoundForNoteRow(NoteRow* noteRow, ParamManagerForTimeline** getParamManager);
 	void someAuditioningHasEnded(bool recalculateLastAuditionedNoteOnScreen);

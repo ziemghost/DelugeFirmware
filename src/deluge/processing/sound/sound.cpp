@@ -17,8 +17,8 @@
 
 #include "processing/sound/sound.h"
 #include "definitions_cxx.hpp"
+#include "dsp/drum_synth/drum_synth.h"
 #include "dsp/dx/engine.h"
-#include "dsp/tr808/tr808_voice.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/sound_editor.h"
@@ -326,10 +326,10 @@ void Sound::setupAsBlankSynth(ParamManager* paramManager, bool is_dx) {
 	doneReadingFromFile();
 }
 
-void Sound::setupAsTr808Drum(ParamManager* paramManager, uint8_t model) {
+void Sound::setupAsDrumSynthDrum(ParamManager* paramManager, uint8_t model) {
 	setupAsBlankSynth(paramManager, false);
-	sources[0].oscType = OscType::TR808;
-	sources[0].tr808Model = model;
+	sources[0].oscType = OscType::DRUM_SYNTH;
+	sources[0].drumModel = model;
 
 	// Velocity goes to the voice as the 808's accent (level and tone), like the DX7 engine, so there's no
 	// velocity -> volume cable on top of it
@@ -339,37 +339,37 @@ void Sound::setupAsTr808Drum(ParamManager* paramManager, uint8_t model) {
 	// The engine params start at the knobs' centres, the voices' own default settings. The pulse width params
 	// (engine params 2 and 3) are unipolar, so their centre is 2^30
 	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
-	for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
-		patchedParams->params[deluge::dsp::tr808::engineParamId(i)].setCurrentValueBasicForSetup(
-		    deluge::dsp::tr808::engineParamIsUnipolar(i) ? (1 << 30) : 0);
+	for (size_t i = 0; i < deluge::dsp::drum_synth::kNumEngineParams; i++) {
+		patchedParams->params[deluge::dsp::drum_synth::engineParamId(i)].setCurrentValueBasicForSetup(
+		    deluge::dsp::drum_synth::engineParamIsUnipolar(i) ? (1 << 30) : 0);
 	}
 
 	// The second-to-last gold-knob mode controls the voice (upper knob, then lower). The last mode keeps its
 	// usual sample rate reduction and bitcrushing unless the voice has more than two params
-	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(0));
-	auto m = static_cast<deluge::dsp::tr808::Model>(model);
+	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::drum_synth::engineParamId(0));
+	auto m = static_cast<deluge::dsp::drum_synth::Model>(model);
 	// Single-param voices (toms, congas, OH) keep portamento on the lower knob
-	if (deluge::dsp::tr808::engineParamName(m, 1) != nullptr) {
-		modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(1));
+	if (deluge::dsp::drum_synth::engineParamName(m, 1) != nullptr) {
+		modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::drum_synth::engineParamId(1));
 	}
-	if (deluge::dsp::tr808::engineParamName(m, 2) != nullptr) {
-		modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(2));
+	if (deluge::dsp::drum_synth::engineParamName(m, 2) != nullptr) {
+		modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::drum_synth::engineParamId(2));
 	}
-	if (deluge::dsp::tr808::engineParamName(m, 3) != nullptr) {
-		modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(3));
+	if (deluge::dsp::drum_synth::engineParamName(m, 3) != nullptr) {
+		modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::drum_synth::engineParamId(3));
 	}
 
 	doneReadingFromFile();
 }
 
-char const* Sound::getTr808ParamName(int32_t paramId) {
-	if (sources[0].oscType != OscType::TR808) {
+char const* Sound::getDrumSynthParamName(int32_t paramId) {
+	if (sources[0].oscType != OscType::DRUM_SYNTH) {
 		return nullptr;
 	}
-	for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
-		if (deluge::dsp::tr808::engineParamId(i) == paramId) {
-			char const* name =
-			    deluge::dsp::tr808::engineParamName(static_cast<deluge::dsp::tr808::Model>(sources[0].tr808Model), i);
+	for (size_t i = 0; i < deluge::dsp::drum_synth::kNumEngineParams; i++) {
+		if (deluge::dsp::drum_synth::engineParamId(i) == paramId) {
+			char const* name = deluge::dsp::drum_synth::engineParamName(
+			    static_cast<deluge::dsp::drum_synth::Model>(sources[0].drumModel), i);
 			return name != nullptr ? name : "-";
 		}
 	}
@@ -2005,7 +2005,7 @@ bool Sound::allowNoteTails(ModelStackWithSoundFlags* modelStack, bool disregardS
 		anyActiveSources = sourceEverActive || anyActiveSources;
 
 		// A TR-808 voice is a one-shot, like a play-once sample
-		if (sourceEverActive && sources[s].oscType != OscType::TR808
+		if (sourceEverActive && sources[s].oscType != OscType::DRUM_SYNTH
 		    && (sources[s].oscType != OscType::SAMPLE || sources[s].repeatMode != SampleRepeatMode::ONCE
 		        || (!disregardSampleLoop && sources[s].hasAnyLoopEndPoint()))) {
 			return true;
@@ -3447,10 +3447,11 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 			source->sampleControls.reversed = reader.readTagOrAttributeValueInt();
 			reader.exitTag("reversed");
 		}
-		else if (!strcmp(tagName, "tr808Voice")) {
-			size_t model = deluge::dsp::tr808::modelFromName(reader.readTagOrAttributeValue());
-			source->tr808Model = model < deluge::dsp::tr808::kNumModels ? model : 0;
-			reader.exitTag("tr808Voice");
+		// "tr808Voice": files from before the 909 and CR-78 were added
+		else if (!strcmp(tagName, "drumVoice") || !strcmp(tagName, "tr808Voice")) {
+			size_t model = deluge::dsp::drum_synth::modelFromName(reader.readTagOrAttributeValue());
+			source->drumModel = model < deluge::dsp::drum_synth::kNumModels ? model : 0;
+			reader.exitTag();
 		}
 		else if (!strcmp(tagName, "dx7patch")) {
 			DxPatch* patch = source->ensureDxPatch();
@@ -3807,9 +3808,9 @@ void Sound::writeSourceToFile(Serializer& writer, int32_t s, char const* tagName
 				goto justCloseTag;
 			}
 		}
-		else if (source->oscType == OscType::TR808 && synthMode != SynthMode::FM) {
-			writer.writeAttribute("tr808Voice", deluge::dsp::tr808::modelName(
-			                                        static_cast<deluge::dsp::tr808::Model>(source->tr808Model)));
+		else if (source->oscType == OscType::DRUM_SYNTH && synthMode != SynthMode::FM) {
+			writer.writeAttribute("drumVoice", deluge::dsp::drum_synth::modelName(
+			                                       static_cast<deluge::dsp::drum_synth::Model>(source->drumModel)));
 			goto justCloseTag;
 		}
 		else if (source->oscType == OscType::DX7
