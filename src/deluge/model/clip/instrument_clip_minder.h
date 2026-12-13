@@ -33,6 +33,8 @@ class ModelStack;
 // This class performs operations on an InstrumentClip that are common to both the InstrumentClipView,
 // AutomationInstrumentClipView and KeyboardView.
 
+class UI;
+
 class InstrumentClipMinder : public ClipMinder {
 public:
 	InstrumentClipMinder();
@@ -54,6 +56,10 @@ public:
 	ActionResult handleSynthButton(bool on);
 	/// Community fork: another button pressed while SYNTH is held makes it a combo, not a hold
 	static void otherButtonPressed() { synthButtonPressPending = false; }
+	/// Community fork: SYNTH or KIT has been held for kEngineSelectorHoldMs: opens its engine selector right away,
+	/// if the button is still held on its own
+	static void engineSelectorHoldTimerEvent();
+	static constexpr int32_t kEngineSelectorHoldMs = 500;
 	void setLedStates();
 	virtual void focusRegained();
 	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
@@ -80,4 +86,6 @@ public:
 
 	static uint32_t synthButtonPressTime;
 	static bool synthButtonPressPending;
+	static InstrumentClipMinder* synthButtonPressMinder; // which view the SYNTH hold started in
+	static UI* synthButtonPressUI;
 };

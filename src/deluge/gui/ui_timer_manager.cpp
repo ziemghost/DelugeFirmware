@@ -249,6 +249,10 @@ void UITimerManager::routine() {
 					}
 					break;
 
+				case TimerName::ENGINE_SELECTOR_HOLD:
+					InstrumentClipMinder::engineSelectorHoldTimerEvent();
+					break;
+
 				case TimerName::SYSEX_DISPLAY:
 					HIDSysex::sendDisplayIfChanged();
 					break;

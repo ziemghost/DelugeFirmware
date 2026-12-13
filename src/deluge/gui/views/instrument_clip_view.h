@@ -226,9 +226,11 @@ public:
 	// Community fork: KIT button hold detection, for the drum engine selector
 	uint32_t kitButtonPressTime = 0;
 	bool kitButtonPressPending = false;
+	void kitHoldTimerEvent();
 
 	/// OLED only: pops up the name of the chord the clip's notes sounding at pos make, if any
 	void displayChordAtPos(int32_t pos);
+	void chordPopupPadsReleased();
 	bool createNewInstrument(OutputType instrumentType, bool is_fm = false, int32_t engine = -1);
 	bool changeOutputType(OutputType newOutputType);
 	Sound* getSoundForNoteRow(NoteRow* noteRow, ParamManagerForTimeline** getParamManager);

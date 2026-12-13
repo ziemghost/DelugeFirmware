@@ -30,6 +30,7 @@
 #include "gui/ui/save/save_midi_device_definition_ui.h"
 #include "gui/ui/save/save_pattern_ui.h"
 #include "gui/ui/sound_editor.h"
+#include "gui/ui_timer_manager.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
@@ -424,6 +425,22 @@ void InstrumentClipMinder::focusRegained() {
 
 uint32_t InstrumentClipMinder::synthButtonPressTime = 0;
 bool InstrumentClipMinder::synthButtonPressPending = false;
+InstrumentClipMinder* InstrumentClipMinder::synthButtonPressMinder = nullptr;
+UI* InstrumentClipMinder::synthButtonPressUI = nullptr;
+
+void InstrumentClipMinder::engineSelectorHoldTimerEvent() {
+	if (synthButtonPressPending && Buttons::isButtonPressed(deluge::hid::button::SYNTH)) {
+		synthButtonPressPending = false;
+		if (getCurrentUI() == synthButtonPressUI && currentUIMode == UI_MODE_NONE
+		    && getCurrentOutputType() == OutputType::SYNTH) {
+			deluge::gui::context_menu::synthEngineSelector.opener = synthButtonPressMinder;
+			if (deluge::gui::context_menu::synthEngineSelector.setupAndCheckAvailability()) {
+				openUI(&deluge::gui::context_menu::synthEngineSelector);
+			}
+		}
+	}
+	instrumentClipView.kitHoldTimerEvent();
+}
 
 bool InstrumentClipMinder::synthUsesCustomEngine(Output* output) {
 	if (output == nullptr || output->type != OutputType::SYNTH) {
@@ -453,6 +470,9 @@ ActionResult InstrumentClipMinder::handleSynthButton(bool on) {
 		// open the selector on release
 		synthButtonPressTime = AudioEngine::audioSampleTimer;
 		synthButtonPressPending = true;
+		synthButtonPressMinder = this;
+		synthButtonPressUI = getCurrentUI();
+		uiTimerManager.setTimer(TimerName::ENGINE_SELECTOR_HOLD, kEngineSelectorHoldMs);
 		return ActionResult::DEALT_WITH;
 	}
 

@@ -259,6 +259,20 @@ static bool kitUsesDrumSynth(Kit* kit) {
 	return false;
 }
 
+// Community fork: KIT held long enough opens the drum engine selector while still held (see
+// InstrumentClipMinder::engineSelectorHoldTimerEvent)
+void InstrumentClipView::kitHoldTimerEvent() {
+	if (!kitButtonPressPending || !Buttons::isButtonPressed(deluge::hid::button::KIT)) {
+		return;
+	}
+	kitButtonPressPending = false;
+	if (getCurrentUI() == this && currentUIMode == UI_MODE_NONE && getCurrentOutputType() == OutputType::KIT) {
+		if (deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
+			openUI(&deluge::gui::context_menu::drumEngineSelector);
+		}
+	}
+}
+
 ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
 
@@ -561,6 +575,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			if (getCurrentOutputType() == OutputType::KIT && !Buttons::isShiftButtonPressed()) {
 				kitButtonPressTime = AudioEngine::audioSampleTimer;
 				kitButtonPressPending = true;
+				uiTimerManager.setTimer(TimerName::ENGINE_SELECTOR_HOLD, InstrumentClipMinder::kEngineSelectorHoldMs);
 			}
 			// In a drum machine kit, Shift+KIT doesn't swap in a new kit either: hold KIT and pick Stock for that
 			else if (getCurrentOutputType() == OutputType::KIT
@@ -2749,7 +2764,12 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 		// If we found it...
 		if (i < kEditPadPressBufferSize) {
 
-			display->cancelPopup(); // Crude way of getting rid of the probability-editing permanent popup
+			// Community fork: the chord name outlasts the pad press by half a second (while other pads are still
+			// held, it stays)
+			bool chordPopupShowing = display->hasPopupOfType(PopupType::CHORD);
+			if (!chordPopupShowing) {
+				display->cancelPopup(); // Crude way of getting rid of the probability-editing permanent popup
+			}
 
 			uint8_t velocity = editPadPresses[i].intendedVelocity;
 
@@ -2828,6 +2848,9 @@ void InstrumentClipView::endEditPadPress(uint8_t i) {
 	editPadPresses[i].isActive = false;
 	numEditPadPresses--;
 	numEditPadPressesPerNoteRowOnScreen[editPadPresses[i].yDisplay]--;
+	if (numEditPadPresses == 0) {
+		chordPopupPadsReleased();
+	}
 
 	for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
 		if (editPadPresses[i].stolenMPE[m].num) {
@@ -5959,6 +5982,15 @@ void InstrumentClipView::drawNoteCode(uint8_t yDisplay) {
 	}
 }
 
+// Community fork: the chord name popup stays while pads are held; once the last one is let go, it lingers this long
+constexpr int32_t kChordPopupHoldMs = 1000;
+
+void InstrumentClipView::chordPopupPadsReleased() {
+	if (display->hasPopupOfType(PopupType::CHORD)) {
+		uiTimerManager.setTimer(TimerName::DISPLAY, kChordPopupHoldMs);
+	}
+}
+
 void InstrumentClipView::displayChordAtPos(int32_t pos) {
 	if (!display->haveOLED()) {
 		return;
@@ -5996,7 +6028,8 @@ void InstrumentClipView::displayChordAtPos(int32_t pos) {
 	char chordName[deluge::chord_detect::kMaxChordNameLength];
 	const MusicalKey* key = clip->isScaleModeClip() ? &currentSong->key : nullptr;
 	if (deluge::chord_detect::nameChord(noteCodes, count, key, chordName, sizeof(chordName))) {
-		display->popupTextTemporary(chordName);
+		// Shown for as long as the pad is held, then a moment longer (see the pad release)
+		display->popupText(chordName, PopupType::CHORD);
 	}
 }
 

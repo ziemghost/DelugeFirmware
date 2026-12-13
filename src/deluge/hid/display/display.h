@@ -35,6 +35,8 @@ enum class PopupType {
 	THRESHOLD_RECORDING_MODE,
 	/// Used for popups in the horizontal menu when changing value
 	NOTIFICATION,
+	/// Community fork: the chord name shown while placing notes (stays while the pad is held)
+	CHORD,
 	// Note: Add here more popup types
 };
 

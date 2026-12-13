@@ -51,6 +51,8 @@ enum class TimerName {
 	SELECTED_NOTE_PULSE,
 	/// Idle countdown before the screensaver appears, then its frame clock while it shows
 	SCREENSAVER,
+	/// Community fork: SYNTH / KIT held long enough to open the engine selector, while still held
+	ENGINE_SELECTOR_HOLD,
 	/// Total number of timers
 	NUM_TIMERS
 };
