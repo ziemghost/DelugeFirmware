@@ -1429,6 +1429,10 @@ void AutomationView::handleKitButtonAction(OutputType outputType, bool on) {
 
 // called by button action if b == SYNTH
 void AutomationView::handleSynthButtonAction(OutputType outputType, bool on) {
+	// Community fork: hold SYNTH for the synth engine selector, and custom engine synths
+	if (currentUIMode == UI_MODE_NONE && handleSynthButton(on) != ActionResult::NOT_DEALT_WITH) {
+		return;
+	}
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		// if you're going to create a new instrument or change output type,
 		// reset selection

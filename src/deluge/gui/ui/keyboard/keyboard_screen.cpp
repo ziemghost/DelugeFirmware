@@ -536,6 +536,10 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 	}
 
 	else if (b == SYNTH && currentUIMode == UI_MODE_NONE) {
+		// Community fork: hold SYNTH for the synth engine selector, and custom engine synths
+		if (handleSynthButton(on) != ActionResult::NOT_DEALT_WITH) {
+			return ActionResult::DEALT_WITH;
+		}
 		if (on) {
 			if (instrumentClipView.handleInstrumentChange(OutputType::SYNTH)) {
 				selectLayout(0);

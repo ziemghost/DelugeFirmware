@@ -77,7 +77,10 @@ private:
 	enum class Pending : uint8_t { NONE, TRIGGER, SLIDE } pending_ = Pending::NONE;
 	bool accent_ = false;
 	bool constructed_ = false;
+	bool started_ = false;
 	bool released_ = false;
+	bool releaseAfterTrigger_ = false;
+	uint32_t releaseCountdown_ = 0;
 	uint32_t tailSamples_ = 0;
 };
 

@@ -68,12 +68,14 @@ constexpr float kDefaultKnobs[kNumEngineParams] = {
     0.85f,  // Waveform: mostly square, as Open303's default
 };
 // Open303's plugin default volume, -6 dB, then an output gain that keeps loud settings (full resonance and
-// accent: about 2x the default level) just below clipping; default settings peak around -10 dBFS
+// accent: about 2x the default level) near full scale (the most extreme corners clip); defaults peak around -5 dBFS
 constexpr double kVolumeDb = -6.0;
 constexpr float kOutputGain = 0.45f;
 
 // After the release has ended, the filters and the amp's declicker still ring a little: keep rendering this long
 constexpr uint32_t kTailSamples = 2048;
+// The shortest note: one released before its first render still plays this long (about 6 ms)
+constexpr uint32_t kMinGateSamples = 256;
 
 alignas(8) PLACE_SDRAM_BSS uint8_t sawStorage[sizeof(rosic::MipMappedWaveTable)];
 alignas(8) PLACE_SDRAM_BSS uint8_t squareStorage[sizeof(rosic::MipMappedWaveTable)];
@@ -150,19 +152,30 @@ void ensureTables() {
 	if (sawTable != nullptr) {
 		return;
 	}
-	auto* saw = new (sawStorage) rosic::MipMappedWaveTable();
-	saw->setWaveform(rosic::MipMappedWaveTable::SAW303);
-	auto* square = new (squareStorage) rosic::MipMappedWaveTable();
-	square->setWaveform(rosic::MipMappedWaveTable::SQUARE303);
-	sawTable = saw;
-	squareTable = square;
+	// The tables' FFT helpers allocate their work buffers (about 64 kB each); if memory runs out, the engine stays
+	// silent (and this is tried again next time) rather than the exception ending the firmware
+	try {
+		auto* saw = new (sawStorage) rosic::MipMappedWaveTable();
+		saw->setWaveform(rosic::MipMappedWaveTable::SAW303);
+		auto* square = new (squareStorage) rosic::MipMappedWaveTable();
+		square->setWaveform(rosic::MipMappedWaveTable::SQUARE303);
+		sawTable = saw;
+		squareTable = square;
+	} catch (...) {
+		sawTable = nullptr;
+		squareTable = nullptr;
+	}
 }
 
 void Voice::reset() {
-	// A pooled voice may still hold the Open303 of its last note; the next trigger reconstructs it
+	// A pooled voice may still hold the Open303 of its last note (constructed_); the next trigger reconstructs it.
+	// started_ is whether this use's note has started
 	pending_ = Pending::NONE;
 	accent_ = false;
+	started_ = false;
 	released_ = false;
+	releaseAfterTrigger_ = false;
+	releaseCountdown_ = 0;
 	tailSamples_ = 0;
 }
 
@@ -170,11 +183,18 @@ void Voice::noteOn(int32_t velocity) {
 	pending_ = Pending::TRIGGER;
 	accent_ = velocity >= 100;
 	released_ = false;
+	releaseAfterTrigger_ = false;
+	releaseCountdown_ = 0;
 	tailSamples_ = 0;
 }
 
 void Voice::slide(int32_t velocity) {
-	if (!constructed_ || released_) {
+	if (pending_ == Pending::TRIGGER) {
+		// Within the same block as the note-on: it still starts as a new note
+		accent_ = velocity >= 100;
+		return;
+	}
+	if (!started_ || released_) {
 		noteOn(velocity);
 		return;
 	}
@@ -183,15 +203,16 @@ void Voice::slide(int32_t velocity) {
 }
 
 void Voice::noteOff() {
-	if (!released_) {
-		released_ = true;
-		if (constructed_) {
-			engineOf(state_)->releaseNote();
-		}
-		else {
-			// Released before it was ever rendered: it has nothing to play
-			pending_ = Pending::NONE;
-		}
+	if (released_) {
+		return;
+	}
+	released_ = true;
+	if (pending_ == Pending::TRIGGER) {
+		// Released before its first render (a very short note): play it, then release it straight away
+		releaseAfterTrigger_ = true;
+	}
+	else if (started_) {
+		engineOf(state_)->releaseNote();
 	}
 }
 
@@ -245,6 +266,12 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 
 	if (pending_ == Pending::TRIGGER) {
 		ensureTables(); // normally done already, when the sound was set up
+		if (sawTable == nullptr) {
+			// Out of memory for the tables: nothing to play
+			pending_ = Pending::NONE;
+			std::memset(buffer, 0, n * sizeof(int32_t));
+			return false;
+		}
 		if (constructed_) {
 			engineOf(state_)->~Open303();
 		}
@@ -254,7 +281,12 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 		e->setVolume(kVolumeDb);
 		applyParams(params, true);
 		e->triggerNote(f, accent_);
+		started_ = true;
 		pending_ = Pending::NONE;
+		// A note released before it started still gets a minimal gate (it'd be inaudible otherwise); the release
+		// happens below once that has been rendered
+		releaseCountdown_ = releaseAfterTrigger_ ? kMinGateSamples : 0;
+		releaseAfterTrigger_ = false;
 	}
 	else if (pending_ == Pending::SLIDE) {
 		applyParams(params, false);
@@ -262,7 +294,7 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 		pending_ = Pending::NONE;
 	}
 
-	if (!constructed_) {
+	if (!started_) {
 		std::memset(buffer, 0, n * sizeof(int32_t));
 		return !released_;
 	}
@@ -283,7 +315,13 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 		buffer[i] = static_cast<int32_t>(y * 2147483000.0);
 	}
 
-	if (released_ && e->releaseHasEnded()) {
+	if (releaseCountdown_ > 0) {
+		releaseCountdown_ = (releaseCountdown_ > n) ? releaseCountdown_ - static_cast<uint32_t>(n) : 0;
+		if (releaseCountdown_ == 0) {
+			e->releaseNote();
+		}
+	}
+	else if (released_ && e->releaseHasEnded()) {
 		tailSamples_ += n;
 		if (tailSamples_ >= kTailSamples) {
 			return false;
