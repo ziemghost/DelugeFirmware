@@ -1743,7 +1743,9 @@ void Sound::noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t 
 					it = voices_.erase(it);
 					continue; // `it` increment happened on the line above, immediately continue the loop
 				}
-				voice->unassignStuff(false);
+				// Community fork: a TB-303 voice is reused as is (noteOn retriggers its engine), so the old note's
+				// tail runs into the new one instead of being cut off with a click
+				voice->unassignStuff(false, true);
 				voiceToReuse = &voice;
 			}
 			it++;

@@ -108,7 +108,9 @@ public:
 	                    int32_t newNoteCodeAfterArpeggiation, int32_t newInputMIDIChannel, const int16_t* newMPEValues,
 	                    int32_t velocity = 64);
 	bool hasReleaseStage();
-	void unassignStuff(bool deletingSong);
+	/// keepTb303: the voice is about to be reused for a new note (mono / legato), so a TB-303 engine voice is kept
+	/// and retriggered without a break in its sound, like the 303's one voice (community fork)
+	void unassignStuff(bool deletingSong, bool keepTb303 = false);
 	[[nodiscard]] uint32_t getPriorityRating() const;
 	void expressionEventImmediate(const Sound& sound, int32_t voiceLevelValue, int32_t s);
 	void expressionEventSmooth(int32_t newValue, int32_t s);

@@ -283,14 +283,23 @@ bool Voice::render(float frequency, const int32_t params[6], int32_t* buffer, si
 			std::memset(buffer, 0, n * sizeof(int32_t));
 			return false;
 		}
-		if (constructed_) {
-			engineOf(state_)->~Open303();
+		rosic::Open303* e;
+		if (started_) {
+			// Retriggered while it still sounds (a new note on a reused voice, or a note restarted in place): the
+			// 303 itself only resets its oscillator and filters when silent, so the sound carries on without a click
+			e = engineOf(state_);
+			applyParams(params, true);
 		}
-		rosic::Open303* e = new (state_) rosic::Open303(sawTable, squareTable);
-		constructed_ = true;
-		e->setSampleRate(kSampleRate);
-		e->setVolume(kVolumeDb);
-		applyParams(params, true);
+		else {
+			if (constructed_) {
+				engineOf(state_)->~Open303();
+			}
+			e = new (state_) rosic::Open303(sawTable, squareTable);
+			constructed_ = true;
+			e->setSampleRate(kSampleRate);
+			e->setVolume(kVolumeDb);
+			applyParams(params, true);
+		}
 		e->triggerNote(f, accent_);
 		started_ = true;
 		pending_ = Pending::NONE;

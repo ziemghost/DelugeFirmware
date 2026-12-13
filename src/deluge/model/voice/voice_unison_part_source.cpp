@@ -117,7 +117,7 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 	return true;
 }
 
-void VoiceUnisonPartSource::unassign(bool deletingSong) {
+void VoiceUnisonPartSource::unassign(bool deletingSong, bool keepTb303) {
 	active = false;
 	if (voiceSample != nullptr) {
 		voiceSample->beenUnassigned(deletingSong);
@@ -135,7 +135,7 @@ void VoiceUnisonPartSource::unassign(bool deletingSong) {
 		drumVoice = nullptr;
 	}
 
-	if (tb303Voice != nullptr) {
+	if (tb303Voice != nullptr && !keepTb303) {
 		deluge::dsp::tb303::releaseVoice(tb303Voice);
 		tb303Voice = nullptr;
 	}
