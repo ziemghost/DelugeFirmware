@@ -391,10 +391,13 @@ private:
 };
 
 /* one-pole high pass */
+/* Deluge port: set() only changes the coefficient (CW-78's also cleared the
+ * state). Tune is applied live to ringing voices, and clearing the state then
+ * clicks; each hit starts from freshly constructed, zeroed filters anyway. */
 class OnePoleHP {
 public:
     void set(const double _f, const double _sr)
-    { a_ = exp(-2.0 * kPi * _f / _sr); z_ = y_ = 0.0; }
+    { a_ = exp(-2.0 * kPi * _f / _sr); }
     double process(const double _x)
     { y_ = a_ * (y_ + _x - z_); z_ = _x; return y_; }
     void reset() { z_ = y_ = 0.0; }
@@ -406,7 +409,7 @@ private:
 class OnePoleLP {
 public:
     void set(const double _f, const double _sr)
-    { a_ = exp(-2.0 * kPi * _f / _sr); y_ = 0.0; }
+    { a_ = exp(-2.0 * kPi * _f / _sr); }   /* Deluge port: as OnePoleHP */
     double process(const double _x) { y_ = _x + a_ * (y_ - _x); return y_; }
     void reset() { y_ = 0.0; }
 private:

@@ -32,6 +32,7 @@
 // Not the original 9W9, and not made or endorsed by A Thousand Details.
 
 #include "dsp/drum_synth/machine_tr909.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -278,7 +279,9 @@ void Tr909Voice::update(const float knobs[3], float pitchRatio) {
 		b->tune = tune;
 		b->tune2 = tune * 1.585f;
 		b->noise_decay = knobExp(knobs[1], 300.0f, 1200.0f, 4000.0f);
-		b->snappy = knobLin(knobs[2], 0.0f, 0.5f, 1.0f);
+		// Live, Snappy stays just above 0: the model only counts the noise's hold down while it's above 0, so a
+		// hold frozen at 0 would let the noise burst in late if Snappy came back up mid-hit (-80 dB at 1e-4)
+		b->snappy = std::max(knobLin(knobs[2], 0.0f, 0.5f, 1.0f), 1.0e-4f);
 		double noiseLeft = 0.0;
 		if (b->noise_hold > 0) {
 			noiseLeft = b->noise_hold + b->noise_decay * 0.7 * ms;

@@ -292,7 +292,8 @@ void Voice::noteOn(Model model, int32_t velocity) {
 bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int32_t* out, size_t numSamples) {
 	ModelState* s = reinterpret_cast<ModelState*>(state_);
 	const size_t totalSamples = numSamples;
-	const float r = pitchRatio;
+	// Very low notes with a lot of downward pitch modulation can round to 0; the models divide by it
+	const float r = constrain(pitchRatio, 1.0e-4f, 128.0f);
 	const Machine machine = machineOf(model_);
 
 	// The 909 and CR-78 voices start here, where the knobs' values are known; after that their knobs and
