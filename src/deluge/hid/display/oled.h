@@ -86,6 +86,10 @@ public:
 
 	/// Call this after doing any rendering work so the next trip through the UI rendering loop actually sends the image
 	/// via \ref sendMainImage.
+	/// Community fork: the CPU meter, the leftmost pixel column filling up from the bottom with the audio load. Call
+	/// when the load was measured; marks the image changed if the meter's height changed
+	static void cpuLoadMeasured();
+
 	static void markChanged() {
 #if OLED_LOG_TIMING
 		if (!needsSending) {

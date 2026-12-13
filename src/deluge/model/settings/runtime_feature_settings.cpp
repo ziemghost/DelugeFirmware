@@ -201,6 +201,10 @@ void RuntimeFeatureSettings::init() {
 	                  STRING_FOR_COMMUNITY_FEATURE_SHOW_BATTERY_LEVEL, "showBatteryLevel",
 	                  RuntimeFeatureStateToggle::On);
 
+	// CpuMeter (community fork)
+	SetupOnOffSetting(settings[RuntimeFeatureSettingType::CpuMeter], STRING_FOR_COMMUNITY_FEATURE_CPU_METER, "cpuMeter",
+	                  RuntimeFeatureStateToggle::On);
+
 	// Rounded Corners
 	SetupOnOffSetting(settings[RuntimeFeatureSettingType::RoundedCorners], STRING_FOR_COMMUNITY_FEATURE_ROUNDED_CORNERS,
 	                  "roundedCorners", RuntimeFeatureStateToggle::On);

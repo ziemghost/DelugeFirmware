@@ -17,6 +17,7 @@
 
 #include "processing/engines/audio_engine.h"
 
+#include "OSLikeStuff/timers_interrupts/clock_type.h"
 #include "chrono"
 #include "definitions.h"
 #include "definitions_cxx.hpp"
@@ -32,6 +33,7 @@
 #include "gui/ui_timer_manager.h"
 #include "gui/views/view.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "hid/encoder_input.h"
 #include "hid/encoders.h"
 #include "hid/led/indicator_leds.h"
@@ -164,6 +166,7 @@ SampleRecorder* firstRecorder = nullptr;
 
 // Let's keep these grouped - the stuff we're gonna access regularly during audio rendering
 int32_t cpuDireness = 0;
+uint8_t cpuLoadPercent = 0;
 uint32_t timeDirenessChanged;
 uint32_t timeThereWasLastSomeReverb = 0x8FFFFFFF;
 int32_t numSamplesLastTime = 0;
@@ -1207,6 +1210,23 @@ void routine_task() {
 	routine();
 	calledFromScheduler = false;
 }
+// Community fork: accumulates rendering time and, every ~100 ms of wall time, turns it into cpuLoadPercent
+static void measureCpuLoad(uint32_t busyTicks) {
+	static uint32_t windowStart = 0;
+	static uint32_t windowBusy = 0;
+	const uint32_t now = getSystemTicks();
+	windowBusy += busyTicks;
+	const uint32_t elapsed = now - windowStart;
+	if (elapsed >= DELUGE_CLOCKS_PER / 10) {
+		// A window much longer than asked for (startup, the clock wrapping, a long blocking load) says nothing useful
+		uint32_t load = (elapsed < DELUGE_CLOCKS_PER) ? (uint32_t)(((uint64_t)windowBusy * 100) / elapsed) : 0;
+		cpuLoadPercent = (uint8_t)std::min<uint32_t>(load, 100);
+		deluge::hid::display::OLED::cpuLoadMeasured();
+		windowStart = now;
+		windowBusy = 0;
+	}
+}
+
 void routine() {
 
 	logAction("AudioDriver::routine");
@@ -1221,6 +1241,8 @@ void routine() {
 
 	numRoutines = 0;
 	if (!stemExport.processStarted || (stemExport.processStarted && !stemExport.renderOffline)) {
+		// Community fork: time the rendering for the CPU meter
+		const uint32_t renderStart = getSystemTicks();
 		while (doSomeOutputting() && numRoutines < 2) {
 
 #ifndef USE_TASK_MANAGER
@@ -1232,6 +1254,7 @@ void routine() {
 			routine_();
 			numRoutines += 1;
 		}
+		measureCpuLoad(getSystemTicks() - renderStart);
 	}
 	else {
 		if (!sdRoutineLock) {

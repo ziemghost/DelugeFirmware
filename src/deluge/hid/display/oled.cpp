@@ -27,6 +27,7 @@
 #include "hid/hid_sysex.h"
 #include "io/debug/log.h"
 #include "io/midi/sysex.h"
+#include "model/settings/runtime_feature_settings.h"
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
@@ -375,6 +376,24 @@ void copyBackgroundAroundForeground(ImageStore backgroundImage, ImageStore foreg
 // DMA must read an immutable frame. Keep the last submitted pixels for both
 // transfer ownership and duplicate detection (including popup/console composition).
 [[gnu::aligned(CACHE_LINE_SIZE)]] static ImageStore lastSentImage;
+
+// Community fork: the CPU meter (see OLED::cpuLoadMeasured), drawn on a copy of the frame so no canvas is touched
+static ImageStore cpuMeterImage;
+static int32_t cpuMeterShownHeight = 0;
+
+static int32_t cpuMeterHeight() {
+	if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::CpuMeter) != RuntimeFeatureStateToggle::On) {
+		return 0;
+	}
+	int32_t load = std::min<int32_t>(AudioEngine::cpuLoadPercent, 100);
+	return (load * OLED_MAIN_VISIBLE_HEIGHT + 50) / 100;
+}
+
+void OLED::cpuLoadMeasured() {
+	if (cpuMeterHeight() != cpuMeterShownHeight) {
+		markChanged();
+	}
+}
 static bool lastSentImageValid = false;
 
 void OLED::sendMainImage() {
@@ -434,6 +453,17 @@ void OLED::sendMainImage() {
 	uartPrint("oled render time: ");
 	uartPrintNumber((uint16_t)(renderStopTime - renderStartTime));
 #endif
+	// Community fork: the CPU meter, the leftmost column from the bottom up (not over the screensaver)
+	cpuMeterShownHeight = Screensaver::isActive() ? 0 : cpuMeterHeight();
+	if (cpuMeterShownHeight > 0) {
+		memcpy(cpuMeterImage, oledCurrentImage, sizeof(cpuMeterImage));
+		for (int32_t i = 0; i < cpuMeterShownHeight; i++) {
+			int32_t y = OLED_MAIN_HEIGHT_PIXELS - 1 - i;
+			cpuMeterImage[y >> 3][0] |= (1 << (y & 7));
+		}
+		oledCurrentImage = &cpuMeterImage[0];
+	}
+
 	if (have_oled_screen
 	    && (!lastSentImageValid || memcmp(lastSentImage, oledCurrentImage, sizeof(lastSentImage)) != 0)) {
 		memcpy(lastSentImage, oledCurrentImage, sizeof(lastSentImage));

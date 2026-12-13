@@ -71,6 +71,7 @@ enum RuntimeFeatureSettingType : uint32_t {
 	ShowBatteryLevel,
 	RoundedCorners,
 	ShortcutOverlay,
+	CpuMeter,  // community fork: a load bar in the OLED's top-left corner
 	MaxElement // Keep as boundary
 };
 

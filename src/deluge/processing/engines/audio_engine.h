@@ -216,6 +216,8 @@ extern bool bypassCulling;
 extern uint32_t i2sTXBufferPos;
 extern uint32_t i2sRXBufferPos;
 extern int32_t cpuDireness;
+/// Community fork: the share of time spent rendering audio over the last ~100 ms, 0-100 (for the CPU meter)
+extern uint8_t cpuLoadPercent;
 extern InputMonitoringMode inputMonitoringMode;
 extern bool audioRoutineLocked;
 extern bool routineBeenCalled;
