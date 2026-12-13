@@ -412,9 +412,14 @@ bool SoundEditor::editingKitAffectEntire() const {
 
 bool SoundEditor::shouldEditKitAffectEntire() {
 	auto kit = (getCurrentOutputType() == OutputType::KIT);
-	auto affectEntire = (getCurrentInstrumentClip()->affectEntire);
-	D_PRINTLN("checking kit? %b Affect entire? %b", kit, affectEntire);
-	return kit and affectEntire;
+	if (!kit) {
+		return false;
+	}
+	return getCurrentInstrumentClip()->affectEntire;
+}
+
+void SoundEditor::potentiallySetupKitAffectEntire() {
+	setupKitGlobalFXMenu = shouldEditKitAffectEntire();
 }
 
 bool SoundEditor::editingKitRow() {

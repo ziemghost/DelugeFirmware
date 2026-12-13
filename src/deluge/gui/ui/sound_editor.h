@@ -92,6 +92,8 @@ public:
 
 	/// returns whether the sound editor should open to edit a kit's global stuff. Matches affect entire when called
 	static bool shouldEditKitAffectEntire();
+	/// sets the sound editor up to edit a kit's global stuff, or its selected drum, to match affect entire
+	void potentiallySetupKitAffectEntire();
 	bool editingKitRow();
 	void setCurrentSource(int32_t sourceIndex);
 
