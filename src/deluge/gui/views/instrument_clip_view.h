@@ -222,6 +222,7 @@ public:
 	void setLedStates();
 	uint32_t getSquareWidth(int32_t square, int32_t effectiveLength);
 	void drawNoteCode(uint8_t yDisplay);
+	void modButtonAction(uint8_t whichButton, bool on) override;
 	// Community fork: KIT button hold detection, for the drum engine selector
 	uint32_t kitButtonPressTime = 0;
 	bool kitButtonPressPending = false;

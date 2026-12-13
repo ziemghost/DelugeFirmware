@@ -1085,6 +1085,13 @@ ramError:
 	// uiNeedsRendering(this, 0, 1 << lastAuditionedNoteOnScreen);
 }
 
+void InstrumentClipView::modButtonAction(uint8_t whichButton, bool on) {
+	if (on) {
+		kitButtonPressPending = false; // KIT + gold-knob mode button is a combo, not a hold
+	}
+	ClipView::modButtonAction(whichButton, on);
+}
+
 void InstrumentClipView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	if (on) {
 		kitButtonPressPending = false; // KIT + knob press is a combo, not a hold

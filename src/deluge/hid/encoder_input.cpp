@@ -140,6 +140,7 @@ checkResult:
 					                                      Buttons::isShiftButtonPressed());
 				}
 				else {
+					instrumentClipView.kitButtonPressPending = false; // KIT + encoder is a combo, not a hold
 					playbackHandler.tempoEncoderAction(saturatedDelta,
 					                                   Buttons::isButtonPressed(deluge::hid::button::TEMPO_ENC),
 					                                   Buttons::isShiftButtonPressed());
