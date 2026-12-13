@@ -55,6 +55,8 @@ size_t modelFromName(const char* name);
 /// Name of engine parameter i (0-3) of a model, or nullptr if the model doesn't use it
 const char* engineParamName(Model model, size_t i);
 
+/// Whether engine param i is a unipolar (pulse width) param, centred at 2^30 rather than 0
+bool engineParamIsUnipolar(size_t i);
 /// The patched params the engine parameters are stored on, in order
 int32_t engineParamId(size_t i);
 

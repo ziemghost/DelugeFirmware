@@ -463,11 +463,11 @@ public:
 		while (size--) {
 			phase_[0] += f1;
 			if (phase_[0] >= 1.0f) {
-				phase_[0] -= 1.0f;
+				phase_[0] -= static_cast<float>(static_cast<int32_t>(phase_[0]));
 			}
 			phase_[1] += f2;
 			if (phase_[1] >= 1.0f) {
-				phase_[1] -= 1.0f;
+				phase_[1] -= static_cast<float>(static_cast<int32_t>(phase_[1]));
 			}
 			float s = (phase_[0] < 0.5f ? 0.5f : -0.5f) + (phase_[1] < 0.5f ? 0.5f : -0.5f);
 			envelope_ *= envelope_ > 0.3f ? fastDecay : slowDecay;

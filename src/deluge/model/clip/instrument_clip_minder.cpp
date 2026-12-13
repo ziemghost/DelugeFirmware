@@ -209,6 +209,10 @@ gotError:
 	if (tr808 && newOutputType == OutputType::KIT) {
 		error = addTr808Drums(static_cast<Kit*>(newInstrument));
 		if (error != Error::NONE) {
+			// The drums' param managers were backed up to the song: take them out before the kit frees the drums
+			for (Drum* drum = static_cast<Kit*>(newInstrument)->firstDrum; drum != nullptr; drum = drum->next) {
+				currentSong->deleteBackedUpParamManagersForModControllable(static_cast<SoundDrum*>(drum));
+			}
 			void* toDealloc = dynamic_cast<void*>(newInstrument);
 			newInstrument->~Instrument();
 			delugeDealloc(toDealloc);

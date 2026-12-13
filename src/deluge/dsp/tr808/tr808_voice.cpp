@@ -60,16 +60,24 @@ float unit(int32_t finalValue) {
 	return constrain(static_cast<float>(finalValue) * (1.0f / 2147483648.0f) + 0.5f, 0.0f, 1.0f);
 }
 
+// A pulse width param's final value (0 to about 2^30 across the knob, centre 2^29) as 0-1
+[[maybe_unused]] float unitUnipolar(int32_t finalValue) {
+	return constrain(static_cast<float>(finalValue) * (1.0f / 1073741824.0f), 0.0f, 1.0f);
+}
+
 constexpr float hz(float frequency) {
 	return frequency / kSampleRate;
 }
 
-// Brings the voices to similar peak levels (about -4 dBFS at velocity 100, default knobs)
+// Brings the voices to similar peak levels (about -4 dBFS at velocity 100, default knobs, before kMasterGain)
 constexpr float kOutputGain[kNumModels] = {
     1.5f,  0.77f, 1.8f,  2.0f, 1.75f,       // BD SD LT MT HT
     0.45f, 0.45f, 1.25f, 1.2f, 0.9f,        // RS CP CH OH CY
     0.3f,  0.6f,  0.5f,  1.1f, 1.1f,  1.1f, // CB MA CL LC MC HC
 };
+
+// Leaves headroom when a whole kit plays at once (peaks about -7 dBFS per voice)
+constexpr float kMasterGain = 0.7f;
 
 constexpr size_t kChunk = 64;
 constexpr size_t kPoolSize = 64;
@@ -96,10 +104,16 @@ const char* engineParamName(Model model, size_t i) {
 	return i < kNumEngineParams ? kModels[static_cast<size_t>(model) % kNumModels].params[i] : nullptr;
 }
 
+bool engineParamIsUnipolar(size_t i) {
+	return i >= 2;
+}
+
 int32_t engineParamId(size_t i) {
 	namespace params = deluge::modulation::params;
-	constexpr int32_t kIds[kNumEngineParams] = {params::LOCAL_OSC_A_PHASE_WIDTH, params::LOCAL_OSC_B_PHASE_WIDTH,
-	                                            params::LOCAL_OSC_A_WAVE_INDEX, params::LOCAL_OSC_B_WAVE_INDEX};
+	// The wave index params are bipolar hybrid params, centred on 0. The pulse width ones (unipolar, see
+	// engineParamIsUnipolar) are only used by voices with more than two params
+	constexpr int32_t kIds[kNumEngineParams] = {params::LOCAL_OSC_A_WAVE_INDEX, params::LOCAL_OSC_B_WAVE_INDEX,
+	                                            params::LOCAL_OSC_A_PHASE_WIDTH, params::LOCAL_OSC_B_PHASE_WIDTH};
 	return kIds[i];
 }
 
@@ -147,6 +161,7 @@ void Voice::noteOn(Model model, int32_t velocity) {
 
 bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int32_t* out, size_t numSamples) {
 	ModelState* s = reinterpret_cast<ModelState*>(state_);
+	const size_t totalSamples = numSamples;
 	const float p0 = unit(params[0]);
 	const float p1 = unit(params[1]);
 	const float r = pitchRatio;
@@ -215,7 +230,7 @@ bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int
 			break;
 		}
 
-		const float gain = kOutputGain[static_cast<size_t>(model_) % kNumModels];
+		const float gain = kOutputGain[static_cast<size_t>(model_) % kNumModels] * kMasterGain;
 		for (size_t i = 0; i < n; i++) {
 			float x = constrain(buffer[i] * gain, -1.0f, 1.0f);
 			float ax = fabsf(x);
@@ -229,7 +244,7 @@ bool Voice::render(float pitchRatio, const int32_t params[kNumEngineParams], int
 
 	// The voice is done once it has been silent for a while (after its attack)
 	if (samplesRendered_ > static_cast<uint32_t>(0.03f * kSampleRate) && peak < 1.0e-4f) {
-		quietSamples_ += kChunk;
+		quietSamples_ += totalSamples;
 		if (quietSamples_ > 2048) {
 			return false;
 		}

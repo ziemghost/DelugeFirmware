@@ -331,17 +331,32 @@ void Sound::setupAsTr808Drum(ParamManager* paramManager, uint8_t model) {
 	sources[0].oscType = OscType::TR808;
 	sources[0].tr808Model = model;
 
-	// The engine params start at the knobs' centres, the voices' own default settings
+	// Velocity goes to the voice as the 808's accent (level and tone), like the DX7 engine, so there's no
+	// velocity -> volume cable on top of it
+	paramManager->getPatchCableSet()->numPatchCables = 0;
+	setupDefaultExpressionPatching(paramManager);
+
+	// The engine params start at the knobs' centres, the voices' own default settings. The pulse width params
+	// (engine params 2 and 3) are unipolar, so their centre is 2^30
 	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
 	for (size_t i = 0; i < deluge::dsp::tr808::kNumEngineParams; i++) {
-		patchedParams->params[deluge::dsp::tr808::engineParamId(i)].setCurrentValueBasicForSetup(0);
+		patchedParams->params[deluge::dsp::tr808::engineParamId(i)].setCurrentValueBasicForSetup(
+		    deluge::dsp::tr808::engineParamIsUnipolar(i) ? (1 << 30) : 0);
 	}
 
-	// The last two gold-knob modes control the voice: upper knob then lower knob
+	// The second-to-last gold-knob mode controls the voice (upper knob, then lower). The last mode keeps its
+	// usual sample rate reduction and bitcrushing unless the voice has more than two params
 	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(0));
 	modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(1));
-	modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(2));
-	modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(3));
+	auto m = static_cast<deluge::dsp::tr808::Model>(model);
+	if (deluge::dsp::tr808::engineParamName(m, 2) != nullptr) {
+		modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(2));
+	}
+	if (deluge::dsp::tr808::engineParamName(m, 3) != nullptr) {
+		modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tr808::engineParamId(3));
+	}
+
+	doneReadingFromFile();
 }
 
 char const* Sound::getTr808ParamName(int32_t paramId) {

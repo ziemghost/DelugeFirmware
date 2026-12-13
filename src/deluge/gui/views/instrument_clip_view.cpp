@@ -162,6 +162,7 @@ void InstrumentClipView::focusRegained() {
 	ClipView::focusRegained();
 
 	auditioningSilently = false; // Necessary?
+	kitButtonPressPending = false;
 	// The Session button release that would normally clear this can be missed if the view changed while it was held.
 	sessionMacroSidebarActive = false;
 
@@ -252,6 +253,24 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	using namespace deluge::hid::button;
 
 	maybeStartShortcutOverview(b, on);
+
+	// Community fork: KIT held on its own, then released, opens the drum engine selector. Any other button
+	// pressed meanwhile (Shift+Save to delete unused rows, ...) makes it a combo instead
+	if (on && b != KIT) {
+		kitButtonPressPending = false;
+	}
+	else if (!on && b == KIT && kitButtonPressPending) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		kitButtonPressPending = false;
+		if (currentUIMode == UI_MODE_NONE && getCurrentOutputType() == OutputType::KIT
+		    && (uint32_t)(AudioEngine::audioSampleTimer - kitButtonPressTime) >= kShortPressTime
+		    && deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
+			openUI(&deluge::gui::context_menu::drumEngineSelector);
+		}
+		return ActionResult::DEALT_WITH;
+	}
 
 	// Scale mode button
 	if (b == SCALE_MODE && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
@@ -515,26 +534,14 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
-		// Community fork: in a kit clip, holding KIT opens the drum engine selector, so the usual KIT action
-		// waits for the button to be released
-		if (getCurrentOutputType() == OutputType::KIT) {
-			if (on) {
+		if (on) {
+			// Community fork: in a kit clip, KIT on its own does nothing on press (the clip is already a kit), so
+			// holding it can open the drum engine selector on release (see the top of this function).
+			// Shift+KIT (new kit) still acts on press
+			if (getCurrentOutputType() == OutputType::KIT && !Buttons::isShiftButtonPressed()) {
 				kitButtonPressTime = AudioEngine::audioSampleTimer;
 				kitButtonPressPending = true;
 			}
-			else if (kitButtonPressPending) {
-				kitButtonPressPending = false;
-				if ((uint32_t)(AudioEngine::audioSampleTimer - kitButtonPressTime) >= kShortPressTime) {
-					if (deluge::gui::context_menu::drumEngineSelector.setupAndCheckAvailability()) {
-						openUI(&deluge::gui::context_menu::drumEngineSelector);
-					}
-				}
-				else {
-					handleInstrumentChange(OutputType::KIT);
-				}
-			}
-		}
-		else if (on) {
 			handleInstrumentChange(OutputType::KIT);
 		}
 	}
@@ -1905,6 +1912,9 @@ const uint32_t auditionPadActionUIModes[] = {UI_MODE_AUDITIONING,
                                              0};
 
 ActionResult InstrumentClipView::padAction(int32_t x, int32_t y, int32_t velocity) {
+	if (velocity > 0) {
+		kitButtonPressPending = false; // KIT + pad is a combo, not a hold
+	}
 
 	// Drum Randomizer
 	if (x == 15 && y == 2 && velocity > 0
