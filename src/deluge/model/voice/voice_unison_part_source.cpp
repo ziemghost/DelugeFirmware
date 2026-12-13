@@ -19,6 +19,7 @@
 #include "dsp/drum_synth/drum_synth.h"
 #include "dsp/dx/dx7note.h"
 #include "dsp/dx/engine.h"
+#include "dsp/tb303/tb303.h"
 #include "memory/general_memory_allocator.h"
 #include "model/sample/sample_cache.h"
 #include "model/song/song.h"
@@ -94,6 +95,15 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 		}
 		drumVoice->noteOn(static_cast<deluge::dsp::drum_synth::Model>(source->drumModel), velocity);
 	}
+	else if (synthMode != SynthMode::FM && source->oscType == OscType::TB303) [[unlikely]] {
+		if (tb303Voice == nullptr) {
+			tb303Voice = deluge::dsp::tb303::acquireVoice();
+			if (tb303Voice == nullptr) {
+				return false;
+			}
+		}
+		tb303Voice->noteOn(velocity);
+	}
 	else {
 		if (oscRetriggerPhase != 0xFFFFFFFF) {
 			oscPos = getOscInitialPhaseForZero(source->oscType) + oscRetriggerPhase;
@@ -123,6 +133,11 @@ void VoiceUnisonPartSource::unassign(bool deletingSong) {
 	if (drumVoice != nullptr) {
 		deluge::dsp::drum_synth::releaseVoice(drumVoice);
 		drumVoice = nullptr;
+	}
+
+	if (tb303Voice != nullptr) {
+		deluge::dsp::tb303::releaseVoice(tb303Voice);
+		tb303Voice = nullptr;
 	}
 
 	if (livePitchShifter != nullptr) {

@@ -31,6 +31,9 @@ class DxVoice;
 namespace deluge::dsp::drum_synth {
 class Voice;
 }
+namespace deluge::dsp::tb303 {
+class Voice;
+}
 
 class VoiceUnisonPartSource {
 public:
@@ -52,4 +55,5 @@ public:
 	LivePitchShifter* livePitchShifter = nullptr;
 	gsl::owner<DxVoice*> dxVoice = nullptr;
 	deluge::dsp::drum_synth::Voice* drumVoice = nullptr;
+	deluge::dsp::tb303::Voice* tb303Voice = nullptr;
 };

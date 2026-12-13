@@ -718,6 +718,9 @@ char const* oscTypeToString(OscType oscType) {
 	case OscType::DRUM_SYNTH:
 		return "drumSynth";
 
+	case OscType::TB303:
+		return "tb303";
+
 	default:
 		__builtin_unreachable();
 	}
@@ -760,6 +763,9 @@ OscType stringToOscType(char const* string) {
 	}
 	else if (!strcmp(string, "drumSynth") || !strcmp(string, "tr808")) { // "tr808": before the 909 and CR-78
 		return OscType::DRUM_SYNTH;
+	}
+	else if (!strcmp(string, "tb303")) {
+		return OscType::TB303;
 	}
 	else {
 		return OscType::TRIANGLE;

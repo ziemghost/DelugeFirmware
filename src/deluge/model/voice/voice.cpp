@@ -22,6 +22,7 @@
 #include "dsp/dx/engine.h"
 #include "dsp/filter/filter_set.h"
 #include "dsp/oscillators/sine_osc.h"
+#include "dsp/tb303/tb303.h"
 #include "dsp/timestretch/time_stretcher.h"
 #include "dsp/util.hpp"
 #include "gui/waveform/waveform_renderer.h"
@@ -355,7 +356,7 @@ void Voice::expressionEventSmooth(int32_t newValue, int32_t s) {
 
 void Voice::changeNoteCode(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBeforeArpeggiation,
                            int32_t newNoteCodeAfterArpeggiation, int32_t newInputMIDIChannel,
-                           const int16_t* newMPEValues) {
+                           const int16_t* newMPEValues, int32_t velocity) {
 	inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] = newNoteCodeBeforeArpeggiation;
 	inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)] = newInputMIDIChannel;
 	noteCodeAfterArpeggiation = newNoteCodeAfterArpeggiation;
@@ -373,6 +374,19 @@ void Voice::changeNoteCode(ModelStackWithSoundFlags* modelStack, int32_t newNote
 
 	if (paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_PORTAMENTO) != -2147483648) {
 		setupPorta(sound);
+	}
+
+	// Community fork: a TB-303 voice slides to the new note, like the 303 does on a step with slide on
+	if (sound.getSynthMode() != SynthMode::FM) {
+		for (int32_t s = 0; s < kNumSources; s++) {
+			if (sound.sources[s].oscType == OscType::TB303) {
+				for (int32_t u = 0; u < sound.numUnison; u++) {
+					if (unisonParts[u].sources[s].tb303Voice != nullptr) {
+						unisonParts[u].sources[s].tb303Voice->slide(velocity);
+					}
+				}
+			}
+		}
 	}
 
 	calculatePhaseIncrements(modelStack);
@@ -625,6 +639,13 @@ void Voice::noteOff(ModelStackWithSoundFlags* modelStack, bool allowReleaseStage
 				for (int u = 0; u < sound.numUnison; u++) {
 					if (unisonParts[u].sources[s].dxVoice) {
 						unisonParts[u].sources[s].dxVoice->keyup();
+					}
+				}
+			}
+			else if (sound.sources[s].oscType == OscType::TB303) {
+				for (int u = 0; u < sound.numUnison; u++) {
+					if (unisonParts[u].sources[s].tb303Voice != nullptr) {
+						unisonParts[u].sources[s].tb303Voice->noteOff();
 					}
 				}
 			}
@@ -997,7 +1018,8 @@ skipAutoRelease: {}
 
 	// Prepare the filters
 	// Checking if filters should run now happens within the filterset
-	FilterMode lpfMode = doLPF ? sound.lpfMode : FilterMode::OFF;
+	// Community fork: a TB-303 sound's low-pass params drive the 303's own filter instead
+	FilterMode lpfMode = (doLPF && sound.sources[0].oscType != OscType::TB303) ? sound.lpfMode : FilterMode::OFF;
 	FilterMode hpfMode = doHPF ? sound.hpfMode : FilterMode::OFF;
 	filterGain = filterSet.setConfig(
 	    paramFinalValues[params::LOCAL_LPF_FREQ], paramFinalValues[params::LOCAL_LPF_RESONANCE], lpfMode,
@@ -1197,7 +1219,7 @@ skipAutoRelease: {}
 
 				// Community fork: a TR-808 voice ignores note-offs and only ends by itself while rendering, so one
 				// that's silenced (osc volume at minimum) ends here instead of holding on to the voice
-				if (sound.sources[s].oscType == OscType::DRUM_SYNTH) {
+				if (sound.sources[s].oscType == OscType::DRUM_SYNTH || sound.sources[s].oscType == OscType::TB303) {
 					for (int32_t u = 0; u < sound.numUnison; u++) {
 						if (unisonParts[u].sources[s].active) {
 							unisonParts[u].sources[s].unassign(false);
@@ -2012,7 +2034,7 @@ pitchTooHigh:
 				getPhaseIncrements[u] = 0;
 			}
 			// Community fork: same as above, a TR-808 voice that can't render would otherwise never end
-			if (sound.sources[s].oscType == OscType::DRUM_SYNTH) {
+			if (sound.sources[s].oscType == OscType::DRUM_SYNTH || sound.sources[s].oscType == OscType::TB303) {
 				goto instantUnassign;
 			}
 			continue;
@@ -2457,6 +2479,42 @@ dontUseCache: {}
 					sourceAmplitudeNow += amplitudeIncrement;
 					oscBuffer[i] += multiply_32x32_rshift32(drumSynthBuf[i], sourceAmplitudeNow) << 4;
 				}
+			}
+		}
+		else if (sound.sources[s].oscType == OscType::TB303) {
+			static int32_t tb303Buf[SSI_TX_BUFFER_NUM_SAMPLES] __attribute__((aligned(CACHE_LINE_SIZE)));
+			deluge::dsp::tb303::Voice* tbVoice = unisonParts[u].sources[s].tb303Voice;
+			if (tbVoice == nullptr || numSamples > SSI_TX_BUFFER_NUM_SAMPLES) {
+				goto instantUnassign;
+			}
+			// The phase increment is 2^32 per cycle
+			const float frequency = static_cast<float>(phaseIncrement) * (44100.0f / 4294967296.0f);
+			int32_t engineParams[2 + deluge::dsp::tb303::kNumEngineParams];
+			engineParams[0] = paramFinalValues[params::LOCAL_LPF_FREQ];
+			engineParams[1] = paramFinalValues[params::LOCAL_LPF_RESONANCE];
+			for (size_t i = 0; i < deluge::dsp::tb303::kNumEngineParams; i++) {
+				engineParams[2 + i] = paramFinalValues[deluge::dsp::tb303::engineParamId(i)];
+			}
+			bool active = tbVoice->render(frequency, engineParams, tb303Buf, numSamples);
+
+			int32_t sourceAmplitudeNow = sourceAmplitude;
+			if (stereoUnison) {
+				for (int i = 0; i < numSamples; i++) {
+					sourceAmplitudeNow += amplitudeIncrement;
+					int amplified = multiply_32x32_rshift32(tb303Buf[i], sourceAmplitudeNow) << 4;
+					oscBuffer[(i << 1)] += multiply_32x32_rshift32(amplified, amplitudeL) << 2;
+					oscBuffer[(i << 1) + 1] += multiply_32x32_rshift32(amplified, amplitudeR) << 2;
+				}
+			}
+			else {
+				for (int i = 0; i < numSamples; i++) {
+					sourceAmplitudeNow += amplitudeIncrement;
+					oscBuffer[i] += multiply_32x32_rshift32(tb303Buf[i], sourceAmplitudeNow) << 4;
+				}
+			}
+			// Its release has faded out
+			if (!active) {
+				goto instantUnassign;
 			}
 		}
 		else if (sound.sources[s].oscType == OscType::DX7) {

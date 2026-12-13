@@ -41,9 +41,19 @@ public:
 	/// Fills a new kit with a drum machine's kit (community fork): drum synth rows, plus sample rows where the
 	/// machine used samples. machine is a deluge::dsp::drum_synth::Machine
 	Error addDrumMachineDrums(Kit* kit, int32_t machine);
-	/// drumMachine (kits only, community fork): a deluge::dsp::drum_synth::Machine to fill the new kit with its
-	/// voices, or -1 for a normal new kit
-	bool createNewInstrument(OutputType newOutputType, bool is_dx = false, int32_t drumMachine = -1);
+	/// engine (community fork): for a kit, a deluge::dsp::drum_synth::Machine to fill the new kit with its voices;
+	/// for a synth, kSynthEngineTb303 for a TB-303 synth. -1 for a normal new kit or synth
+	bool createNewInstrument(OutputType newOutputType, bool is_dx = false, int32_t engine = -1);
+	static constexpr int32_t kSynthEngineTb303 = 0;
+	/// Community fork: whether a synth plays a non-stock engine (TB-303 or DX7), which the SYNTH button doesn't
+	/// swap out unless held (see handleSynthButton)
+	static bool synthUsesCustomEngine(Output* output);
+	/// Community fork: the SYNTH button in a synth clip: held on its own and released, it opens the synth engine
+	/// selector; in a custom engine synth, a short press (or Shift / MOD7 + SYNTH) only shows "CUSTOM ENGINE".
+	/// Returns NOT_DEALT_WITH if the press isn't one of those (not a synth clip, or not in UI_MODE_NONE)
+	ActionResult handleSynthButton(bool on);
+	/// Community fork: another button pressed while SYNTH is held makes it a combo, not a hold
+	static void otherButtonPressed() { synthButtonPressPending = false; }
 	void setLedStates();
 	virtual void focusRegained();
 	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
@@ -67,4 +77,7 @@ public:
 	static bool flashDefaultRootNoteOn;
 
 	static uint8_t editingMIDICCForWhichModKnob;
+
+	static uint32_t synthButtonPressTime;
+	static bool synthButtonPressPending;
 };

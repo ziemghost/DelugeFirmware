@@ -246,8 +246,11 @@ public:
 	bool renderingOscillatorSyncEver(ParamManager* paramManager);
 	void setupAsBlankSynth(ParamManager* paramManager, bool is_dx = false);
 	bool isSound() override { return true; }
-	/// Community fork: for a drum synth voice, the panel name of a gold-knob param (nullptr if it isn't one)
+	/// Community fork: for a drum synth or TB-303 voice, the panel name of a param the engine uses differently
+	/// (nullptr if it isn't one)
 	char const* getDrumSynthParamName(int32_t paramId);
+	/// Community fork: sets up a synth as the TB-303 engine (deluge::dsp::tb303)
+	void setupAsTb303Synth(ParamManager* paramManager);
 	/// Community fork: sets up a kit row as one of the drum synth engine's voices (deluge::dsp::drum_synth::Model)
 	void setupAsDrumSynthDrum(ParamManager* paramManager, uint8_t model);
 	void setupAsDefaultSynth(ParamManager* paramManager);

@@ -19,6 +19,7 @@
 #include "definitions_cxx.hpp"
 #include "dsp/drum_synth/drum_synth.h"
 #include "dsp/dx/engine.h"
+#include "dsp/tb303/tb303.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/sound_editor.h"
@@ -362,7 +363,59 @@ void Sound::setupAsDrumSynthDrum(ParamManager* paramManager, uint8_t model) {
 	doneReadingFromFile();
 }
 
+void Sound::setupAsTb303Synth(ParamManager* paramManager) {
+	setupAsBlankSynth(paramManager, false);
+	sources[0].setOscType(OscType::TB303);
+
+	// Velocity goes to the voice as accent (100 and up), so there's no velocity -> volume cable
+	paramManager->getPatchCableSet()->numPatchCables = 0;
+	setupDefaultExpressionPatching(paramManager);
+
+	PatchedParamSet* patchedParams = paramManager->getPatchedParamSet();
+	// The Deluge's low-pass doesn't run on a TB-303 sound: its frequency and resonance are the 303's Cutoff and
+	// Resonance, starting at Open303's defaults
+	patchedParams->params[params::LOCAL_LPF_FREQ].setCurrentValueBasicForSetup(
+	    deluge::dsp::tb303::defaultCutoffParam());
+	patchedParams->params[params::LOCAL_LPF_RESONANCE].setCurrentValueBasicForSetup(
+	    deluge::dsp::tb303::defaultResonanceParam());
+	for (size_t i = 0; i < deluge::dsp::tb303::kNumEngineParams; i++) {
+		patchedParams->params[deluge::dsp::tb303::engineParamId(i)].setCurrentValueBasicForSetup(
+		    deluge::dsp::tb303::engineParamDefault(i));
+	}
+	// The 303's own amp envelope shapes each note and ends the voice once its release has faded, as with the DX7
+	// engine: the Deluge's envelope stays fully open, with the longest release
+	patchedParams->params[params::LOCAL_ENV_0_ATTACK].setCurrentValueBasicForSetup(-2147483648);
+	patchedParams->params[params::LOCAL_ENV_0_SUSTAIN].setCurrentValueBasicForSetup(2147483647);
+	patchedParams->params[params::LOCAL_ENV_0_RELEASE].setCurrentValueBasicForSetup(2147483647);
+
+	// Overlapping notes slide, as on the 303
+	polyphonic = PolyphonyMode::LEGATO;
+
+	// Env Mod and Decay on the second-to-last gold-knob mode, Accent and Waveform on the last (upper knob, then
+	// lower). Cutoff and Resonance stay on the filter knobs
+	modKnobs[6][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tb303::engineParamId(0));
+	modKnobs[6][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tb303::engineParamId(1));
+	modKnobs[7][1].paramDescriptor.setToHaveParamOnly(deluge::dsp::tb303::engineParamId(2));
+	modKnobs[7][0].paramDescriptor.setToHaveParamOnly(deluge::dsp::tb303::engineParamId(3));
+
+	doneReadingFromFile();
+}
+
 char const* Sound::getDrumSynthParamName(int32_t paramId) {
+	if (sources[0].oscType == OscType::TB303) {
+		if (paramId == params::LOCAL_LPF_FREQ) {
+			return "Cutoff";
+		}
+		if (paramId == params::LOCAL_LPF_RESONANCE) {
+			return "Resonance";
+		}
+		for (size_t i = 0; i < deluge::dsp::tb303::kNumEngineParams; i++) {
+			if (deluge::dsp::tb303::engineParamId(i) == paramId) {
+				return deluge::dsp::tb303::engineParamName(i);
+			}
+		}
+		return nullptr;
+	}
 	if (sources[0].oscType != OscType::DRUM_SYNTH) {
 		return nullptr;
 	}
@@ -1698,7 +1751,8 @@ void Sound::noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t 
 	}
 
 	if (polyphonic == PolyphonyMode::LEGATO && voiceForLegato) [[unlikely]] {
-		(*voiceForLegato)->changeNoteCode(modelStack, noteCodePreArp, noteCodePostArp, fromMIDIChannel, mpeValues);
+		(*voiceForLegato)
+		    ->changeNoteCode(modelStack, noteCodePreArp, noteCodePostArp, fromMIDIChannel, mpeValues, velocity);
 	}
 	else {
 		try {

@@ -18,6 +18,7 @@
 #include "processing/source.h"
 #include "definitions_cxx.hpp"
 #include "dsp/dx/engine.h"
+#include "dsp/tb303/tb303.h"
 #include "gui/ui/browser/sample_browser.h"
 #include "gui/ui/sound_editor.h"
 #include "memory/memory_allocator_interface.h"
@@ -252,6 +253,11 @@ OscType Source::getOscType() {
 // If setting to SAMPLE or WAVETABLE, you must call killAllVoices before this, because ranges is going to get
 // emptied.
 void Source::setOscType(OscType newType) {
+	// Community fork: a TB-303 voice needs the engine's shared wavetables; make them now (some ms of work), on
+	// loading, rather than at the first note
+	if (newType == OscType::TB303) {
+		deluge::dsp::tb303::ensureTables();
+	}
 
 	int32_t multiRangeSize;
 	if (newType == OscType::SAMPLE) {

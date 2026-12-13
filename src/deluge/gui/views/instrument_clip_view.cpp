@@ -269,6 +269,10 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	if (on && b != KIT) {
 		kitButtonPressPending = false;
 	}
+	// The same for SYNTH and the synth engine selector (see InstrumentClipMinder::handleSynthButton)
+	if (on && b != deluge::hid::button::SYNTH) {
+		InstrumentClipMinder::otherButtonPressed();
+	}
 	else if (!on && b == KIT && kitButtonPressPending) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -570,11 +574,14 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 
 	else if (b == SYNTH && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
 	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		// Community fork: hold SYNTH for the synth engine selector, and custom engine synths
+		if (handleSynthButton(on) != ActionResult::NOT_DEALT_WITH) {
+			return ActionResult::DEALT_WITH;
+		}
 		if (on) {
-			if (inCardRoutine) {
-				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-			}
-
 			if (currentUIMode == UI_MODE_NONE) {
 				handleInstrumentChange(OutputType::SYNTH);
 			}
@@ -1815,8 +1822,9 @@ void InstrumentClipView::doubleClipLengthAction() {
 	}
 }
 
-bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t drumMachine) {
-	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx, drumMachine)) {
+bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t engine) {
+	const int32_t drumMachine = newOutputType == OutputType::KIT ? engine : -1;
+	if (InstrumentClipMinder::createNewInstrument(newOutputType, is_dx, engine)) {
 		recalculateColours();
 		uiNeedsRendering(getRootUI());
 

@@ -18,6 +18,7 @@
 #include "model/clip/instrument_clip_minder.h"
 #include "definitions_cxx.hpp"
 #include "dsp/drum_synth/drum_synth.h"
+#include "gui/context_menu/synth_engine_selector.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -35,6 +36,7 @@
 #include "gui/views/view.h"
 #include "hid/button.h"
 #include "hid/buttons.h"
+#include "hid/display/display.h"
 #include "hid/led/indicator_leds.h"
 #include "io/midi/midi_engine.h"
 #include "io/midi/midi_transpose.h"
@@ -51,6 +53,7 @@
 #include "modulation/midi/midi_param.h"
 #include "modulation/midi/midi_param_collection.h"
 #include "playback/mode/arrangement.h"
+#include "processing/engines/audio_engine.h"
 #include "processing/engines/cv_engine.h"
 #include "processing/sound/sound_drum.h"
 #include "processing/sound/sound_instrument.h"
@@ -157,7 +160,10 @@ void InstrumentClipMinder::drawMIDIControlNumber(int32_t controlNumber, bool aut
 	}
 }
 #pragma GCC pop
-bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t drumMachine) {
+bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx, int32_t engine) {
+	// For a kit, the engine is a drum machine
+	int32_t drumMachine = newOutputType == OutputType::KIT ? engine : -1;
+	const bool isTb303 = newOutputType == OutputType::SYNTH && !is_dx && engine == kSynthEngineTb303;
 	Error error;
 
 	OutputType oldOutputType = getCurrentOutputType();
@@ -179,9 +185,10 @@ bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is
 	}
 	static char const* const kDrumMachineKitNames[deluge::dsp::drum_synth::kNumMachines] = {"808 KIT", "909 KIT",
 	                                                                                        "CR78 KIT"};
-	char const* thingName = (newOutputType == OutputType::SYNTH) ? "SYNT"
-	                        : (drumMachine >= 0)                 ? kDrumMachineKitNames[drumMachine]
-	                                                             : "KIT";
+	char const* thingName = isTb303                                ? "303"
+	                        : (newOutputType == OutputType::SYNTH) ? "SYNT"
+	                        : (drumMachine >= 0)                   ? kDrumMachineKitNames[drumMachine]
+	                                                               : "KIT";
 	error = Browser::currentDir.set(getInstrumentFolder(newOutputType));
 	if (error != Error::NONE) {
 gotError:
@@ -248,7 +255,12 @@ gotError:
 	}
 
 	if (newOutputType == OutputType::SYNTH) {
-		((SoundInstrument*)newInstrument)->setupAsBlankSynth(&newParamManager, is_dx);
+		if (isTb303) {
+			((SoundInstrument*)newInstrument)->setupAsTb303Synth(&newParamManager);
+		}
+		else {
+			((SoundInstrument*)newInstrument)->setupAsBlankSynth(&newParamManager, is_dx);
+		}
 	}
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -410,11 +422,75 @@ void InstrumentClipMinder::focusRegained() {
 	}
 }
 
+uint32_t InstrumentClipMinder::synthButtonPressTime = 0;
+bool InstrumentClipMinder::synthButtonPressPending = false;
+
+bool InstrumentClipMinder::synthUsesCustomEngine(Output* output) {
+	if (output == nullptr || output->type != OutputType::SYNTH) {
+		return false;
+	}
+	OscType osc = static_cast<SoundInstrument*>(output)->sources[0].oscType;
+	return osc == OscType::TB303 || osc == OscType::DX7;
+}
+
+ActionResult InstrumentClipMinder::handleSynthButton(bool on) {
+	if (on) {
+		synthButtonPressPending = false;
+		if (currentUIMode != UI_MODE_NONE || getCurrentOutputType() != OutputType::SYNTH) {
+			return ActionResult::NOT_DEALT_WITH;
+		}
+		if (synthUsesCustomEngine(getCurrentOutput())) {
+			// No new synth from Shift / MOD7 + SYNTH either: hold SYNTH and pick Stock for that
+			if (Buttons::isShiftButtonPressed() || Buttons::isButtonPressed(deluge::hid::button::MOD7)) {
+				display->displayPopup("CUSTOM ENGINE");
+				return ActionResult::DEALT_WITH;
+			}
+		}
+		else if (Buttons::isShiftButtonPressed() || Buttons::isButtonPressed(deluge::hid::button::MOD7)) {
+			return ActionResult::NOT_DEALT_WITH; // new synth / new DX7 synth, as always
+		}
+		// SYNTH on its own does nothing on press in a synth clip (the clip is already a synth), so holding it can
+		// open the selector on release
+		synthButtonPressTime = AudioEngine::audioSampleTimer;
+		synthButtonPressPending = true;
+		return ActionResult::DEALT_WITH;
+	}
+
+	if (!synthButtonPressPending) {
+		return ActionResult::NOT_DEALT_WITH;
+	}
+	synthButtonPressPending = false;
+	if (currentUIMode != UI_MODE_NONE || getCurrentOutputType() != OutputType::SYNTH) {
+		return ActionResult::DEALT_WITH;
+	}
+	if ((uint32_t)(AudioEngine::audioSampleTimer - synthButtonPressTime) >= kShortPressTime) {
+		deluge::gui::context_menu::synthEngineSelector.opener = this;
+		if (deluge::gui::context_menu::synthEngineSelector.setupAndCheckAvailability()) {
+			openUI(&deluge::gui::context_menu::synthEngineSelector);
+		}
+	}
+	else if (synthUsesCustomEngine(getCurrentOutput())) {
+		display->displayPopup("CUSTOM ENGINE");
+	}
+	return ActionResult::DEALT_WITH;
+}
+
 ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
 
 	if (inCardRoutine) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+
+	// Community fork: the SYNTH button's hold / custom engine handling (see handleSynthButton)
+	if (b == SYNTH) {
+		ActionResult result = handleSynthButton(on);
+		if (result != ActionResult::NOT_DEALT_WITH) {
+			return result;
+		}
+	}
+	else if (on) {
+		otherButtonPressed();
 	}
 
 	// If holding save button...

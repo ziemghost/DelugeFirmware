@@ -6,6 +6,11 @@ file (GLOB_RECURSE deluge_dsp_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/*.s
 )
 
+# Community fork: the vendored Open303 sources are compiled through tb303.cpp, which is kept out of the unity
+# build so their macros (PI, INLINE, ...) and helpers stay in that one file
+list(FILTER deluge_dsp_SOURCES EXCLUDE REGEX .*/tb303/open303/.*)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/tb303/tb303.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+
 add_library(deluge_dsp STATIC ${deluge_dsp_SOURCES})
 
 target_include_directories(deluge_dsp PRIVATE
