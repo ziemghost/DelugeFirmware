@@ -293,6 +293,7 @@ public:
         gateSamp_ = (int)(0.001 * sr_);        /* the 8048's ~1 ms pulse */
         gateV_ = 0.5 + 0.5 * _vel;
         lift_  = kDRUM_PitchLift;
+        liftTick_ = 0;
     }
 
     bool active() const { return gateSamp_ > 0 || fabs(fb_) > 1.0e-6; }
@@ -306,7 +307,11 @@ public:
         if(lift_ > 1.0e-6)
         {
             lift_ *= liftA_;
-            res_.set(f0_ * (1.0 + lift_), qEff_, sr_);
+            /* Deluge port: the resonator follows the pitch lift every 16
+             * samples (0.36 ms) rather than every sample, saving a sin and a
+             * cos per sample; the lift moves under 1% in that time. */
+            if((liftTick_++ & 15) == 0 || lift_ <= 1.0e-6)
+                res_.set(f0_ * (1.0 + lift_), qEff_, sr_);
         }
 
         const double y = res_.process(strike) * loopGain_;
@@ -373,6 +378,7 @@ private:
     double qEff_ = 0.6, loopGain_ = 1.0, fb_ = 0.0, env_ = 0.0;
     double gateV_ = 1.0, lift_ = 0.0, liftA_ = 0.0;
     int    gateSamp_ = 0;
+    unsigned liftTick_ = 0;
 };
 
 } /* namespace cr78 */

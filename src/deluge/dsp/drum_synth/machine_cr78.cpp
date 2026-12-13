@@ -18,13 +18,14 @@
 // CW-78 - https://github.com/charlesvestal/schwung-cw-78 (GPL-3.0)
 //
 // MODIFIED: this file replaces CW-78's engine (cr78_engine.cpp) with one voice per Deluge kit row. The
-// voice circuits in cw78/ are CW-78's, unchanged apart from a notice at the top of each file. The
-// changes against CW-78's engine are:
+// voice circuits in cw78/ are CW-78's, unchanged apart from a notice at the top of each file and one
+// CPU saving marked "Deluge port" (noted below). The changes against CW-78's engine are:
 //  - each voice has its own noise source instead of the shared Q533 bus;
 //  - Tune, Decay (and Snappy on the snare, Rate on the guiro) are exposed, mapped over CW-78's pot
 //    ranges with CW-78's default at the knob's centre; the open hat (HO) is the hi-hat lane with a
 //    longer default decay;
 //  - the played note scales Tune;
+//  - in cw78/cr78_drum_circuit.h, the pitch lift retunes the resonator every 16 samples, not every one;
 //  - velocity at CW-78's default Velocity depth; drive, sends, master stages, choke groups and
 //    mutes are left to the Deluge. Voice trims and the default level/volume are CW-78's.
 

@@ -115,10 +115,16 @@ typedef struct {
 static inline float w9_diode_round(const float _x, const float _drive)
 {
     const float k = _drive > 0.01f ? _drive : 0.01f;
-    /* Deluge port: tanhf(k) is cached, as k is a fixed drive per call site. */
-    static float cached_k = 0.0f, cached_norm = 1.0f;
-    if(k != cached_k) { cached_k = k; cached_norm = 1.0f / tanhf(k); }
-    return tanhf(k * _x) * cached_norm;
+    /* Deluge port: 1/tanhf(k) is cached for the few fixed drives a voice
+     * uses (up to three call sites per sample on the snare). */
+    static float cached_k[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    static float cached_norm[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    static int cached_next = 0;
+    for(int i = 0; i < 4; ++i)
+        if(cached_k[i] == k) return tanhf(k * _x) * cached_norm[i];
+    const int i = cached_next; cached_next = (cached_next + 1) & 3;
+    cached_k[i] = k; cached_norm[i] = 1.0f / tanhf(k);
+    return tanhf(k * _x) * cached_norm[i];
 }
 
 /*

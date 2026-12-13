@@ -346,7 +346,7 @@ Error InstrumentClipMinder::addDrumMachineDrums(Kit* kit, int32_t machine) {
 			drum->sources[0].repeatMode = SampleRepeatMode::ONCE;
 			AudioFileHolder* holder = range->getAudioFileHolder();
 			holder->filePath.set(row.samplePath);
-			if (holder->loadFile(false, true, true, CLUSTER_ENQUEUE, nullptr, false) != Error::NONE) {
+			if (holder->loadFile(false, false, true, CLUSTER_ENQUEUE, nullptr, false) != Error::NONE) {
 				missingSample = true; // The row keeps the path and stays silent, like a kit with a missing sample
 			}
 		}

@@ -18,8 +18,9 @@
 // 9W9 by A Thousand Details - https://github.com/athousanddetails/schwung-9W9
 //
 // MODIFIED: this file replaces 9W9's engine (9w9_engine.c) with one voice per Deluge kit row. The
-// voice models in w9/ are 9W9's, unchanged apart from a notice at the top of each file. The changes
-// against 9W9's engine are:
+// voice models in w9/ are 9W9's, changed only to cut CPU without changing the sound (marked "Deluge
+// port": exponential ramps run as a recurrence, and 1/tanh(drive) is cached). The changes against
+// 9W9's engine are:
 //  - each voice has its own noise source instead of one shared by the kit;
 //  - only the 909's panel knobs (and 9W9's Tune/Tail on the clap and Tune on the rim) are exposed,
 //    each mapped over 9W9's pot range with 9W9's default at the knob's centre;
